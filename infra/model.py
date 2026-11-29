@@ -68,6 +68,13 @@ def mae(model, df: pd.DataFrame) -> float:
     return float(mean_absolute_error(df["target"], model.predict(df)))
 
 
+def beats_no_change(model, test: pd.DataFrame) -> set[str]:
+    """Regions where the model's holdout error is strictly below predicting no change."""
+    err = test.assign(model=(test["target"] - model.predict(test)).abs(), no_change=test["target"].abs())
+    by_region = err.groupby("region")[["model", "no_change"]].mean()
+    return set(by_region.index[by_region["model"] < by_region["no_change"]])
+
+
 def should_promote(metrics: dict) -> bool:
     beats_baseline = metrics["mae"] < metrics["baseline_mae"]
     beats_production = metrics["production_mae"] is None or metrics["mae"] <= metrics["production_mae"]

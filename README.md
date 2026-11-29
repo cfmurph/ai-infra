@@ -19,7 +19,8 @@ Website :8501 ── valuations with live sliders, price charts, sources (Stream
 
 - **Data:** [FRED](https://fred.stlouisfed.org/) (IMF primary commodity prices, EIA Henry Hub; no API key) and the
   [Bank of Canada Valet API](https://www.bankofcanada.ca/valet/docs) (5-year mortgage rate, policy rate).
-- **Forecast / monitor:** as in the housing project. Each "region" is now a price series.
+- **Forecast / monitor:** as in the housing project. Each "region" is now a price series. A series where the
+  production model lost to "no change" on the holdout publishes no change instead (`method` column: `model` or `no_change`).
 - **Valuation:** `infra/project.py` builds annual cash flows per project. A price in `projects.yaml` is either fixed or
   `{forecast: commodity_price/COPPER, long_term: 10000}`: the latest forecast, fading linearly to the long-term
   price over 5 years. The numbers in `projects.yaml` are placeholders: replace them before relying on a result.

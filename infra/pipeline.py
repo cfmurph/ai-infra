@@ -6,7 +6,7 @@ import pandas as pd
 from infra import monitoring, project, storage
 from infra.config import Config, Forecast
 from infra.features import build_features
-from infra.model import load_production, train_evaluate_promote, use_experiment
+from infra.model import beats_no_change, load_production, split, train_evaluate_promote, use_experiment
 from infra.sources import SOURCES
 
 
@@ -43,19 +43,24 @@ def train(fc: Forecast, cfg: Config) -> dict:
 
 
 def publish(fc: Forecast) -> pd.DataFrame | None:
-    """Forecast each region from its latest month with the production model; keep every month's forecasts."""
+    """Forecast each region from its latest month with the production model; keep every month's forecasts.
+
+    A region where the model lost to "no change" on the holdout publishes no change (method = no_change).
+    """
     production = load_production(fc.name)
     if production is None:
         return None  # nothing has passed the gate yet
     model, version = production
     df = build_features(fc, _tables(fc))
     latest = df[df["date"] == df.groupby("region")["date"].transform("max")]
+    use_model = latest["region"].isin(beats_no_change(model, split(df, fc)[1]))  # regions with no holdout: no change
     out = pd.DataFrame({
         "region": latest["region"],
         "as_of": latest["date"].dt.strftime("%Y-%m"),
         "horizon_month": (latest["date"] + pd.DateOffset(months=fc.horizon_months)).dt.strftime("%Y-%m"),
         "current_value": latest["value"].round(2),
-        "forecast_value": (latest["value"] * np.exp(model.predict(latest))).round(2),
+        "forecast_value": (latest["value"] * np.exp(np.where(use_model, model.predict(latest), 0.0))).round(2),
+        "method": np.where(use_model, "model", "no_change"),
         **version,
     })
     storage.write(out, "forecasts", fc.name, f"as_of={out['as_of'].max()}.parquet")
