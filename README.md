@@ -71,6 +71,18 @@ out after an hour. To retrain without new data, trigger `forecast_commodity_pric
 advanced, or `airflow dags trigger forecast_commodity_price -c '{"force": true}'`). `value_projects` runs one mapped
 task per project in `projects.yaml`, so a new project needs no DAG change.
 
+**More DAGs** (dynamic task mapping fans each one out; `AIRFLOW__CORE__PARALLELISM=8` caps tasks running at once):
+
+| DAG | When | What it writes |
+|---|---|---|
+| `scenarios` | after forecasts | `scenarios/`: every project under every price deck in `projects.yaml` `scenarios:` (one task per project × deck) |
+| `monte_carlo` | after forecasts | `monte_carlo/`: P10/P50/P90 NPV and the chance of a loss per project (one task per project × batch) |
+| `backtest_<forecast>` | monthly | `backtest/<forecast>.parquet`: walk-forward error per series and model vs "no change" (one task per model × start month) |
+| `maintenance` | weekly | deletes download snapshots older than 12 months and task logs older than 30 days; Airflow's run history is cleaned by `deploy/clean-airflow-db.sh` (VM cron) |
+| `report` | monthly | `reports/YYYY-MM.md`, and a chat post when `REPORT_WEBHOOK_URL` is set |
+
+The website shows scenarios and the Monte Carlo range on the Project tab and the backtest on the Prices tab.
+
 ## Environments
 | | Dev | Prod |
 |---|---|---|

@@ -14,8 +14,17 @@ DEFAULT_PATH = Path(__file__).resolve().parent.parent / "projects.yaml"
 FADE_YEARS = 5
 
 
+def _read(path: str | Path | None = None) -> dict:
+    return yaml.safe_load(Path(path or os.environ.get("INFRA_PROJECTS", DEFAULT_PATH)).read_text())
+
+
+def settings(section: str, path: str | Path | None = None) -> dict:
+    """A section of projects.yaml besides `projects`: `scenarios` or `monte_carlo`."""
+    return _read(path)[section]
+
+
 def load(path: str | Path | None = None) -> dict[str, dict]:
-    projects = yaml.safe_load(Path(path or os.environ.get("INFRA_PROJECTS", DEFAULT_PATH)).read_text())["projects"]
+    projects = _read(path)["projects"]
     for p in projects.values():
         if p.get("fx_usdcad") == "latest":
             p["fx_usdcad"] = float(storage.read("raw", "boc_fx", "latest.parquet")["usdcad"].dropna().iloc[-1])
@@ -107,6 +116,32 @@ def value(name: str, p: dict, forecasts: dict[str, pd.DataFrame]) -> tuple[dict,
     return summary, cf.assign(project=name)
 
 
+def _scale_price(spec, factor: float):
+    return {**spec, "long_term": spec["long_term"] * factor} if isinstance(spec, dict) else spec * factor
+
+
+def scaled(p: dict, price: float = 1.0, capex: float = 1.0, discount_rate: float = 1.0, fuel: float = 1.0) -> dict:
+    """A copy of project p with its selling price, capex, discount rate and fuel price multiplied.
+
+    A forecast price scales only its long_term value; a fixed price scales every year.
+    """
+    q = {**p, "price": _scale_price(p["price"], price), "capex": [c * capex for c in p["capex"]],
+         "discount_rate": p["discount_rate"] * discount_rate}
+    if "fuel" in p:
+        q["fuel"] = {**p["fuel"], "price": _scale_price(p["fuel"]["price"], fuel)}
+    return q
+
+
+def simulate(p: dict, forecasts: dict[str, pd.DataFrame], runs: int, seed, price_sd: float, capex_sd: float) -> list[float]:
+    """NPVs of `runs` draws where the selling price and capex are each scaled by a lognormal factor with median 1."""
+    rng = np.random.default_rng(seed)
+    npvs = []
+    for price, capex in zip(np.exp(rng.normal(0, price_sd, runs)), np.exp(rng.normal(0, capex_sd, runs))):
+        q = scaled(p, price=price, capex=capex)
+        npvs.append(npv(q["discount_rate"], cash_flows(q, forecasts)[0]["fcf"]))
+    return npvs
+
+
 def sensitivity(name: str, p: dict, forecasts: dict[str, pd.DataFrame], step: float = 0.2) -> pd.DataFrame:
     """NPV and IRR with price, capex and discount rate each moved by -step and +step.
 
@@ -115,14 +150,6 @@ def sensitivity(name: str, p: dict, forecasts: dict[str, pd.DataFrame], step: fl
     rows = []
     for variable in ("price", "capex", "discount_rate"):
         for change in (-step, step):
-            q = dict(p)
-            if variable == "price":
-                q["price"] = {**p["price"], "long_term": p["price"]["long_term"] * (1 + change)} \
-                    if isinstance(p["price"], dict) else p["price"] * (1 + change)
-            elif variable == "capex":
-                q["capex"] = [c * (1 + change) for c in p["capex"]]
-            else:
-                q["discount_rate"] = p["discount_rate"] * (1 + change)
-            s, _ = value(name, q, forecasts)
+            s, _ = value(name, scaled(p, **{variable: 1 + change}), forecasts)
             rows.append({"project": name, "variable": variable, "change": change, "npv": s["npv"], "irr": s["irr"]})
     return pd.DataFrame(rows)

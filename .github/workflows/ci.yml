@@ -82,7 +82,7 @@ jobs:
           PROD_ENV_FILE: ${{ secrets.PROD_ENV_FILE }}
         run: |
           TARGET="${{ secrets.PROD_USER }}@${{ secrets.PROD_HOST }}"
-          scp -i ~/.ssh/id_prod docker-compose.yaml docker-compose.prod.yaml deploy/deploy.sh "$TARGET:/opt/infra/"
+          scp -i ~/.ssh/id_prod docker-compose.yaml docker-compose.prod.yaml deploy/deploy.sh deploy/clean-airflow-db.sh "$TARGET:/opt/infra/"
           { printf '%s\n' "$PROD_ENV_FILE" | grep -v '^IMAGE_TAG='; echo "IMAGE_TAG=$IMAGE_TAG"; } \
             | ssh -i ~/.ssh/id_prod "$TARGET" 'umask 077 && cat > /opt/infra/envs/prod.env'
       - name: Deploy
