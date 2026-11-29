@@ -97,6 +97,17 @@ def test_sensitivity_moves_each_variable_both_ways():
     assert s.loc[("capex", 0.2), "npv"] == pytest.approx(base_npv - 20)  # capex paid in year 0, undiscounted
 
 
+def test_value_project_records_survive_json_and_save_like_one_pass(cfg):
+    import json
+    names = list(project.load())
+    results = [pipeline.value_project(cfg, n) for n in names]
+    json.dumps(results, allow_nan=False)  # Airflow stores task results as JSON; NaN would be rejected
+    a = pipeline.save_valuations(json.loads(json.dumps(results)), today=pd.Timestamp("2026-11-29"))
+    b = pipeline.value_projects(cfg, today=pd.Timestamp("2026-11-29"))
+    pd.testing.assert_frame_equal(a, b)
+    assert set(storage.read("cash_flows", "as_of=2026-11.parquet")["project"]) == set(names)
+
+
 def test_fx_latest_reads_the_newest_bank_of_canada_rate(tmp_path):
     storage.write(pd.DataFrame({"date": pd.to_datetime(["2026-10-01", "2026-11-01"]), "usdcad": [1.38, 1.42]}),
                   "raw", "boc_fx", "latest.parquet")
