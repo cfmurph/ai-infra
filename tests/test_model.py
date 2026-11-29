@@ -5,7 +5,7 @@ import pandas as pd
 
 from infra import pipeline, storage
 from infra.features import build_features, feature_columns
-from infra.model import CANDIDATES, ForecastModel, load_production, should_promote, split
+from infra.model import CANDIDATES, ForecastModel, beats_no_change, load_production, should_promote, split
 
 
 def test_target_is_future_change(fc, tables):
@@ -44,6 +44,26 @@ def test_model_survives_new_regions_and_missing_features(fc, tables, cfg):
     model = ForecastModel(CANDIDATES["gradient_boosting"](), feature_columns(df), list(cfg.regions)).fit(df)
     new = df.tail(5).assign(region="GREATER_TORONTO").drop(columns=["boc_rates__policy_rate"])
     assert np.isfinite(model.predict(new)).all()
+
+
+def test_beats_no_change_is_per_region():
+    class Up1pct:
+        def predict(self, df):
+            return np.full(len(df), 0.01)
+
+    test = pd.DataFrame({"region": ["UP", "UP", "DOWN", "DOWN"], "target": [0.01, 0.012, -0.01, -0.012]})
+    assert beats_no_change(Up1pct(), test) == {"UP"}  # DOWN: model error 0.021 vs no change 0.011
+
+
+def test_publish_uses_no_change_where_the_model_lost(fc, cfg, tables, monkeypatch):
+    for name, df in tables.items():
+        storage.write(df, "raw", name, "latest.parquet")
+    pipeline.train(fc, cfg)
+    monkeypatch.setattr(pipeline, "beats_no_change", lambda model, test: {"COPPER"})
+    out = pipeline.publish(fc).set_index("region")
+    assert out.loc["COPPER", "method"] == "model"
+    flat = out[out.index != "COPPER"]
+    assert (flat["method"] == "no_change").all() and (flat["forecast_value"] == flat["current_value"]).all()
 
 
 def test_gate():

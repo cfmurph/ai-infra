@@ -37,7 +37,7 @@ def forecast(region: str, target: str = "commodity_price"):
         "region": row["region"], "name": CFG.regions.get(row["region"], row["region"]), "target": target,
         "as_of": row["as_of"], "horizon_month": row["horizon_month"],
         "current_value": float(row["current_value"]), "forecast_value": float(row["forecast_value"]),
-        "model_version": int(row["model_version"]), "source": SOURCE,
+        "model_version": int(row["model_version"]), "method": row.get("method", "model"), "source": SOURCE,
     }
 
 
