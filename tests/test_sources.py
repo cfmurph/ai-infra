@@ -44,3 +44,36 @@ def test_boc_validate(boc):
     bad.loc[bad.index[-1], "policy_rate"] = None
     with pytest.raises(ValueError, match="policy_rate"):
         boc_rates.validate(bad, [], today=_today(boc))
+
+
+class _Response:
+    def __init__(self, text="", payload=None):
+        self.text, self.payload = text, payload
+
+    def raise_for_status(self):
+        pass
+
+    def json(self):
+        return self.payload
+
+
+def test_fred_fetch_asks_for_every_series_in_one_request(monkeypatch):
+    urls = []
+    csv = "observation_date,PCOPPUSDM\n2026-09-01,14473.1\n"
+    monkeypatch.setattr(fred_commodities.requests, "get", lambda url, timeout: urls.append(url) or _Response(text=csv))
+    df = fred_commodities.fetch([])
+    assert len(urls) == 1 and all(s in urls[0] for s in fred_commodities.SERIES)
+    assert df.to_dict("records") == [{"date": pd.Timestamp("2026-09-01"), "region": "COPPER", "price": 14473.1}]
+
+
+def test_boc_fetch_averages_daily_values_by_month(monkeypatch):
+    def get(url, timeout):
+        series = next(s for s in boc_rates.SERIES if s in url)
+        return _Response(payload={"observations": [
+            {"d": "2026-09-02", series: {"v": "4.5"}}, {"d": "2026-09-20", series: {"v": "4.7"}},
+            {"d": "2026-10-01", series: {"v": "5.0"}}, {"d": "2026-10-02"}]})  # last one has no value
+    monkeypatch.setattr(boc_rates.requests, "get", get)
+    df = boc_rates.fetch([])
+    assert list(df.columns) == ["date", "mortgage_5y", "policy_rate"]
+    assert df["mortgage_5y"].round(6).tolist() == [4.6, 5.0]
+    assert df["date"].tolist() == [pd.Timestamp("2026-09-01"), pd.Timestamp("2026-10-01")]

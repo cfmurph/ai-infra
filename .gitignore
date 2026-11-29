@@ -9,3 +9,5 @@ config/
 .env.*
 envs/*.env
 !envs/*.env.example
+.coverage
+coverage.json

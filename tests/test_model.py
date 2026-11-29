@@ -66,6 +66,16 @@ def test_publish_uses_no_change_where_the_model_lost(fc, cfg, tables, monkeypatc
     assert (flat["method"] == "no_change").all() and (flat["forecast_value"] == flat["current_value"]).all()
 
 
+def test_rejected_model_leaves_production_alone(fc, cfg, tables, monkeypatch):
+    for name, df in tables.items():
+        storage.write(df, "raw", name, "latest.parquet")
+    pipeline.train(fc, cfg)
+    monkeypatch.setattr("infra.model.should_promote", lambda metrics: False)
+    metrics = pipeline.train(fc, cfg)
+    assert not metrics["promoted"] and "model_version" not in metrics
+    assert load_production(fc.name)[1]["model_version"] == 1
+
+
 def test_gate():
     assert should_promote({"mae": 0.01, "baseline_mae": 0.02, "production_mae": None})
     assert should_promote({"mae": 0.01, "baseline_mae": 0.02, "production_mae": 0.015})
