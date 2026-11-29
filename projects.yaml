@@ -44,3 +44,21 @@ projects:
     decline_rate: 0.10                 # yearly output decline as the reservoir depletes [placeholder]
     tax_rate: 0.25                     # [placeholder]
     discount_rate: 0.12                # [placeholder]
+
+  # A real project, to check the model against a published study: Marimaca Oxide Deposit (Chile, TSX: MARI),
+  # NI 43-101 Definitive Feasibility Study, 2025-08-25. Study: post-tax NPV8 $709M, IRR 31% at $4.30/lb.
+  # Reconciliation in docs/reconciliation.md.
+  marimaca_oxide:
+    segment: critical_minerals
+    capex: [293_500_000, 293_500_000]  # [source] $587M initial capital; [placeholder] even 2-year build split
+    life_years: 13                     # [source] 13-year reserve life
+    # [source] 50 kt/yr cathode in the first 5 steady-state years, 43 kt/yr life-of-mine average; a 2.4% yearly
+    # decline from 50 kt reproduces that average as grade falls.
+    output: 50_000
+    decline_rate: 0.024
+    price: 9_480                       # USD/t [source] study's flat $4.30/lb, not our forecast, to compare like with like
+    # [source] LOM AISC $2.29/lb: C1 (incl. royalty) + sustaining capex + closure, net of salvage
+    unit_cost: 5_049
+    tax_rate: 0.27                     # [source] Chile first-category corporate tax
+    depreciation_years: 4              # [placeholder] Chile's accelerated depreciation (about 1/3 of useful life)
+    discount_rate: 0.08                # [source] study's NPV8
