@@ -40,6 +40,7 @@ x-airflow-common:
     MLFLOW_DISABLE_AGENT_HINT: '1'
     EIA_API_KEY: ${EIA_API_KEY:-}
     AESO_API_KEY: ${AESO_API_KEY:-}
+    ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
   volumes:
     - ./dags:/opt/airflow/dags
     - ./infra:/opt/airflow/infra
