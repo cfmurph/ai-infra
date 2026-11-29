@@ -6,6 +6,8 @@ import numpy as np
 import pandas as pd
 import yaml
 
+from infra import storage
+
 DEFAULT_PATH = Path(__file__).resolve().parent.parent / "projects.yaml"
 # A 3-month forecast says nothing about year 15, so prices move linearly from the forecast to the
 # long-term assumption over this many years.
@@ -14,6 +16,11 @@ FADE_YEARS = 5
 
 def load(path: str | Path | None = None) -> dict[str, dict]:
     return yaml.safe_load(Path(path or os.environ.get("INFRA_PROJECTS", DEFAULT_PATH)).read_text())["projects"]
+
+
+def latest_forecasts(names) -> dict[str, pd.DataFrame]:
+    """The most recent published forecasts for each forecast name that has any."""
+    return {n: storage.read("forecasts", n, files[-1]) for n in names if (files := storage.list_files("forecasts", n))}
 
 
 def price_path(spec, years: int, forecasts: dict[str, pd.DataFrame]) -> tuple[np.ndarray, str | None]:

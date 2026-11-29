@@ -5,7 +5,7 @@
 # !reset/!override tags don't survive YAML anchors, so each Airflow service repeats build/volumes.
 x-prod-airflow:
   &prod-airflow
-  image: ghcr.io/cfmurph/mlops-project/airflow:${IMAGE_TAG:?set IMAGE_TAG}
+  image: ghcr.io/cfmurph/ai-infra/airflow:${IMAGE_TAG:?set IMAGE_TAG}
   restart: unless-stopped
 
 services:
@@ -42,7 +42,14 @@ services:
     restart: "no"
 
   api:
-    image: ghcr.io/cfmurph/mlops-project/api:${IMAGE_TAG:?set IMAGE_TAG}
+    image: ghcr.io/cfmurph/ai-infra/api:${IMAGE_TAG:?set IMAGE_TAG}
     build: !reset null
     volumes: !reset []
+    restart: unless-stopped
+
+  web:
+    image: ghcr.io/cfmurph/ai-infra/api:${IMAGE_TAG:?set IMAGE_TAG}
+    build: !reset null
+    volumes: !reset []
+    ports: !override ["127.0.0.1:8501:8501"]  # no login yet: reach it over an SSH tunnel until Cloudflare Access is set up
     restart: unless-stopped
