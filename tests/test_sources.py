@@ -94,3 +94,55 @@ def test_aeso_parse_averages_hours_into_mountain_time_months():
     aeso_pool.validate(df, [], today=_today(df))
     with pytest.raises(ValueError, match="market limits"):
         aeso_pool.validate(df.assign(pool_price=5000.0), [], today=_today(df))
+
+
+class FakeResponse:
+    def __init__(self, text="", body=None):
+        self.text, self._body = text, body
+
+    def raise_for_status(self):
+        pass
+
+    def json(self):
+        return self._body
+
+
+def test_fetch_calls_parse_with_the_response(monkeypatch):
+    """Every fetch: one HTTP call per request, the response goes through parse; no network in tests."""
+    monkeypatch.setenv("EIA_API_KEY", "k")
+    monkeypatch.setenv("AESO_API_KEY", "k")
+    calls = []
+
+    def fake_get(url, **kw):
+        calls.append(url)
+        if "fred" in url:
+            return FakeResponse("observation_date,PCOPPUSDM\n2026-09-01,14473.1\n")
+        if "imf" in url:
+            return FakeResponse("TIME_PERIOD,OBS_VALUE\n2026-M09,144778.5\n")
+        if "eia" in url:
+            return FakeResponse(body={"response": {"data": [{"period": "2026-09", "series": s, "value": "3"}
+                                                              for s in eia.SERIES]}})
+        if "aeso" in url:
+            return FakeResponse(body={"return": {"Pool Price Report": [
+                {"begin_datetime_mpt": "2026-09-01 00:00", "pool_price": "50"}]}})
+        series = url.split("/")[-2]  # Bank of Canada Valet
+        return FakeResponse(body={"observations": [{"d": "2026-09-15", series: {"v": "1.4"}}, {"d": "2026-09-16"}]})
+
+    monkeypatch.setattr("requests.get", fake_get)
+    assert fred_commodities.fetch([])["price"].tolist() == [14473.1]
+    assert imf_lithium.fetch([])["lithium_usd_t"].tolist() == [144778.5]
+    assert eia.fetch([])["henry_hub_spot"].tolist() == [3.0]
+    assert boc_fx.fetch([])["usdcad"].tolist() == [1.4]
+    assert list(boc_rates.fetch([]).columns) == ["date", *boc_rates.SERIES.values()]
+    aeso = aeso_pool.fetch([])
+    assert len(calls) == 6 + (pd.Timestamp.today().year - aeso_pool.START_YEAR + 1)  # AESO: one call per year
+    assert aeso["pool_price"].iloc[0] == 50
+
+
+def test_price_sources_reject_non_positive_prices():
+    month = pd.Timestamp("2026-09-01")
+    with pytest.raises(ValueError, match="non-positive"):
+        imf_lithium.validate(pd.DataFrame({"date": [month], "lithium_usd_t": [0.0]}), [], today=month)
+    with pytest.raises(ValueError, match="non-positive"):
+        eia.validate(pd.DataFrame({"date": [month], "henry_hub_spot": [3.0], "henry_hub_futures_1m": [-1.0]}),
+                     [], today=month)
