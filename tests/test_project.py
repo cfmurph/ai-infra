@@ -106,3 +106,10 @@ def test_value_project_records_survive_json_and_save_like_one_pass(cfg):
     b = pipeline.value_projects(cfg, today=pd.Timestamp("2026-11-29"))
     pd.testing.assert_frame_equal(a, b)
     assert set(storage.read("cash_flows", "as_of=2026-11.parquet")["project"]) == set(names)
+
+
+def test_fx_latest_reads_the_newest_bank_of_canada_rate(tmp_path):
+    storage.write(pd.DataFrame({"date": pd.to_datetime(["2026-10-01", "2026-11-01"]), "usdcad": [1.38, 1.42]}),
+                  "raw", "boc_fx", "latest.parquet")
+    (tmp_path / "p.yaml").write_text("projects:\n  x: {fx_usdcad: latest}\n  y: {fx_usdcad: 1.3}\n  z: {}\n")
+    assert project.load(tmp_path / "p.yaml") == {"x": {"fx_usdcad": 1.42}, "y": {"fx_usdcad": 1.3}, "z": {}}

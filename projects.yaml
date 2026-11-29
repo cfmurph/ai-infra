@@ -3,7 +3,8 @@
 # A price is a number, or {forecast: <forecast>/<region>, long_term: <price>}: the latest published forecast,
 # fading to long_term over infra.project.FADE_YEARS years.
 # Optional per project (defaults change nothing): depreciation_years, decline_rate, ramp_years, closure_cost,
-# fx_usdcad (set it only when capex, unit_cost and closure_cost are quoted in CAD; prices and fuel stay USD).
+# fx_usdcad (set it only when capex, unit_cost and closure_cost are quoted in CAD; prices and fuel stay USD; a number,
+# or `latest` for the newest Bank of Canada monthly rate from the boc_fx source).
 # See infra.project.cash_flows.
 projects:
   alberta_gas_plant:
@@ -11,6 +12,7 @@ projects:
     # [source] ~$2,500/kW for new combined-cycle proposals (IEEFA, Apr 2026) x 450 MW; EIA's 2023 built average was $898/kW
     capex: [562_500_000, 562_500_000]
     life_years: 25                     # [placeholder]
+    depreciation_years: 25             # straight-line over the plant's life for tax [placeholder]
     output: 3_500_000                  # MWh/yr: 450 MW at ~90% capacity factor [placeholder]
     price: 85                          # USD/MWh fixed PPA with a data center [placeholder]
     unit_cost: 6                       # USD/MWh non-fuel O&M [placeholder]
@@ -27,6 +29,7 @@ projects:
     # [source] $18,200 per tonne of annual capacity, greenfield median (FactSet, Jul 2026) x 100 kt/yr
     capex: [550_000_000, 750_000_000, 520_000_000]
     life_years: 20                     # [placeholder]
+    depreciation_years: 20             # straight-line over the mine's life for tax [placeholder]
     output: 100_000                    # tonnes payable copper/yr [placeholder]
     price: {forecast: commodity_price/COPPER, long_term: 10_000}  # USD/t; long-term [placeholder]
     # [source] between Cochilco 2025 Chile cash cost (180.8 c/lb ~ $3,990/t) and net cost (294.7 c/lb ~ $6,500/t)
