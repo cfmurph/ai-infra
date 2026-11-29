@@ -151,6 +151,7 @@ uv venv -p 3.12 .venv
 uv pip install -p .venv -r requirements.txt \
   -c https://raw.githubusercontent.com/apache/airflow/constraints-3.4.0/constraints-3.12.txt
 .venv/bin/pytest
+.venv/bin/coverage run -m pytest && .venv/bin/coverage report   # CI fails below 90%, in total or for any file
 ```
 Tests and the venv default to a local `data/` folder and SQLite, so they need no Docker.
 To point the venv at the Docker datastore instead:

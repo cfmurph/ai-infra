@@ -5,3 +5,4 @@ apache-airflow==3.4.0
 -r requirements-api.txt
 httpx==0.28.1
 pytest==9.2.0
+coverage==7.18.0
