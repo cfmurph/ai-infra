@@ -3,7 +3,8 @@
 # A price is a number, or {forecast: <forecast>/<region>, long_term: <price>}: the latest published forecast,
 # fading to long_term over infra.project.FADE_YEARS years.
 # Optional per project (defaults change nothing): depreciation_years, decline_rate, ramp_years, closure_cost,
-# fx_usdcad (when set, capex, unit_cost and closure_cost are in CAD). See infra.project.cash_flows.
+# fx_usdcad (set it only when capex, unit_cost and closure_cost are quoted in CAD; prices and fuel stay USD).
+# See infra.project.cash_flows.
 projects:
   alberta_gas_plant:
     segment: power
