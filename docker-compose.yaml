@@ -175,6 +175,7 @@ services:
 
   api:
     build: .
+    image: ai-infra-app:dev  # one image for the API and the website
     ports:
       - "8000:8000"
     environment:
@@ -189,7 +190,7 @@ services:
 
 
   web:
-    build: .
+    image: ai-infra-app:dev  # built by the api service
     command: ["streamlit", "run", "web/app.py", "--server.address=0.0.0.0", "--server.port=8501",
               "--server.headless=true", "--browser.gatherUsageStats=false"]
     ports:

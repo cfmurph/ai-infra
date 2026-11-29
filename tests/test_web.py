@@ -2,17 +2,15 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
-import streamlit as st
 from streamlit.testing.v1 import AppTest
 
-from infra import pipeline, storage
+from infra import pipeline, project, storage
 
 APP = str(Path(__file__).parent.parent / "web" / "app.py")
 
 
 @pytest.fixture
 def app():
-    st.cache_data.clear()  # each test has its own data folder
     return AppTest.from_file(APP, default_timeout=60)
 
 
@@ -34,10 +32,20 @@ def test_shows_valuations_prices_and_reacts_to_sliders(app, cfg, prices):
     app.run()
     assert not app.exception
     labels = [m.label for m in app.metric]
-    assert labels.count("NPV") == 3 + 1  # one card per project, plus the project tab
+    assert labels.count("NPV") == len(project.load()) + 1  # one card per project, plus the project tab
     project_npv = app.metric[-3].value
 
     app.slider[1].set_value(-30).run()  # capex -30%
     assert not app.exception
     assert app.metric[-3].value != project_npv and app.metric[-3].delta
     assert any("2026-09 forecast" in c.value for c in app.caption)
+
+
+@pytest.mark.parametrize("name", ["copper_mine", "helium_plant"])  # price from a forecast / a fixed price
+def test_selling_price_slider_moves_npv(app, name):
+    app.run()
+    app.selectbox[0].set_value(name).run()
+    before = app.metric[-3].value
+    app.slider[0].set_value(-20).run()
+    assert not app.exception
+    assert app.metric[-3].value != before
