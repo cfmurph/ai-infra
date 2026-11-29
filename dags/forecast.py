@@ -1,7 +1,7 @@
 """One forecast_<name> DAG per entry under `forecasts:` in config.yaml, triggered when all its sources update."""
 from datetime import datetime
 
-from airflow.sdk import dag, task
+from airflow.sdk import Param, dag, task
 
 from infra import alerts, assets
 from infra.config import Forecast, load
@@ -11,12 +11,14 @@ CFG = load()
 
 def forecast_dag(fc: Forecast):
     @dag(dag_id=f"forecast_{fc.name}", schedule=[assets.raw(s) for s in fc.sources], start_date=datetime(2026, 1, 1),
-         catchup=False, max_active_runs=1, tags=["infra"], default_args=alerts.DEFAULT_ARGS)
+         catchup=False, max_active_runs=1, tags=["infra"], default_args=alerts.DEFAULT_ARGS,
+         params={"force": Param(False, type="boolean",
+                                description="Retrain and publish even without a new month of data")})
     def _dag():
         @task.short_circuit
-        def has_new_month() -> bool:
+        def has_new_month(params: dict | None = None) -> bool:
             from infra import pipeline
-            return pipeline.has_new_month(fc)
+            return bool(params and params["force"]) or pipeline.has_new_month(fc)
 
         @task
         def train_evaluate_promote() -> dict:
