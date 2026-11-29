@@ -79,8 +79,7 @@ def monitor(fc: Forecast) -> pd.DataFrame:
 
 def value_projects(cfg: Config, today: pd.Timestamp | None = None) -> pd.DataFrame:
     """Value every project in projects.yaml on the latest published forecasts; keep every month's valuations."""
-    forecasts = {name: storage.read("forecasts", name, files[-1])
-                 for name in cfg.forecasts if (files := storage.list_files("forecasts", name))}
+    forecasts = project.latest_forecasts(cfg.forecasts)
     results = [project.value(name, p, forecasts) for name, p in project.load().items()]
     summary = pd.DataFrame([s for s, _ in results])
     as_of = f"as_of={(today or pd.Timestamp.today()):%Y-%m}.parquet"
