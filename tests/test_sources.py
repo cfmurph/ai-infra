@@ -94,3 +94,96 @@ def test_aeso_parse_averages_hours_into_mountain_time_months():
     aeso_pool.validate(df, [], today=_today(df))
     with pytest.raises(ValueError, match="market limits"):
         aeso_pool.validate(df.assign(pool_price=5000.0), [], today=_today(df))
+
+
+# --- fetch(): the network is faked; these check requests are built right and responses reach parse() ---
+
+class _Response:
+    def __init__(self, text="", payload=None):
+        self.text, self.payload = text, payload
+
+    def raise_for_status(self):
+        pass
+
+    def json(self):
+        return self.payload
+
+
+def _fake_get(monkeypatch, module, respond):
+    """Replace module.requests.get; returns the list of (url, kwargs) it was called with."""
+    calls = []
+    monkeypatch.setattr(module.requests, "get", lambda url, **kw: calls.append((url, kw)) or respond(url, kw))
+    return calls
+
+
+def test_fred_fetch_asks_for_every_series_in_one_request(monkeypatch):
+    csv = "observation_date,PCOPPUSDM\n2026-09-01,14473.1\n"
+    calls = _fake_get(monkeypatch, fred_commodities, lambda url, kw: _Response(text=csv))
+    df = fred_commodities.fetch([])
+    assert len(calls) == 1 and all(s in calls[0][0] for s in fred_commodities.SERIES)
+    assert df.to_dict("records") == [{"date": pd.Timestamp("2026-09-01"), "region": "COPPER", "price": 14473.1}]
+
+
+def _valet(url, kw):
+    series = url.split("/observations/")[1].split("/")[0]
+    return _Response(payload={"observations": [
+        {"d": "2026-09-02", series: {"v": "4.5"}}, {"d": "2026-09-20", series: {"v": "4.7"}},
+        {"d": "2026-10-01", series: {"v": "5.0"}}, {"d": "2026-10-02"}]})  # last one has no value
+
+
+def test_boc_rates_fetch_averages_daily_values_by_month(monkeypatch):
+    _fake_get(monkeypatch, boc_rates, _valet)
+    df = boc_rates.fetch([])
+    assert list(df.columns) == ["date", "mortgage_5y", "policy_rate"]
+    assert df["mortgage_5y"].round(6).tolist() == [4.6, 5.0]
+    assert df["date"].tolist() == [pd.Timestamp("2026-09-01"), pd.Timestamp("2026-10-01")]
+
+
+def test_boc_fx_fetch_uses_the_usdcad_series(monkeypatch):
+    calls = _fake_get(monkeypatch, boc_rates, _valet)
+    df = boc_fx.fetch([])
+    assert [url for url, _ in calls] == [boc_rates.URL.format("FXUSDCAD")]
+    assert list(df.columns) == ["date", "usdcad"]
+
+
+def test_eia_fetch_sends_key_and_series(monkeypatch):
+    monkeypatch.setenv("EIA_API_KEY", "test-key")
+    body = {"response": {"data": [{"period": "2026-10", "series": s, "value": "3.0"} for s in eia.SERIES]}}
+    calls = _fake_get(monkeypatch, eia, lambda url, kw: _Response(payload=body))
+    df = eia.fetch([])
+    params = calls[0][1]["params"]
+    assert params["api_key"] == "test-key" and params["facets[series][]"] == list(eia.SERIES)
+    assert df["henry_hub_spot"].tolist() == [3.0]
+
+
+def test_imf_lithium_fetch_asks_for_csv(monkeypatch):
+    csv = "TIME_PERIOD,OBS_VALUE\n2026-M10,132770.6\n"
+    calls = _fake_get(monkeypatch, imf_lithium, lambda url, kw: _Response(text=csv))
+    df = imf_lithium.fetch([])
+    assert "csv" in calls[0][1]["headers"]["Accept"]
+    assert df["lithium_usd_t"].tolist() == [132770.6]
+
+
+def test_aeso_fetch_sends_key_and_asks_one_year_at_a_time(monkeypatch):
+    monkeypatch.setenv("AESO_API_KEY", "test-key")
+
+    def respond(url, kw):
+        year = kw["params"]["startDate"][:4]
+        return _Response(payload={"return": {"Pool Price Report": [
+            {"begin_datetime_mpt": f"{year}-06-01 00:00", "pool_price": "50.00"}]}})
+
+    calls = _fake_get(monkeypatch, aeso_pool, respond)
+    df = aeso_pool.fetch([])
+    years = range(aeso_pool.START_YEAR, pd.Timestamp.today().year + 1)
+    assert [kw["params"]["startDate"] for _, kw in calls] == [f"{y}-01-01" for y in years]
+    assert all(kw["headers"] == {"API-KEY": "test-key"} for _, kw in calls)
+    assert len(df) == len(years)
+
+
+@pytest.mark.parametrize("module, column", [(eia, "henry_hub_spot"), (imf_lithium, "lithium_usd_t")])
+def test_validate_rejects_non_positive_prices(module, column):
+    df = pd.DataFrame({"date": pd.date_range("2026-01-01", periods=6, freq="MS"), "henry_hub_spot": 3.0,
+                       "henry_hub_futures_1m": 3.1, "lithium_usd_t": 1e5})
+    df.loc[0, column] = 0.0
+    with pytest.raises(ValueError, match="non-positive"):
+        module.validate(df, [], today=_today(df))
