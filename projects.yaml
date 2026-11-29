@@ -2,6 +2,8 @@
 # placeholders with project-specific numbers before relying on a result. Sources are listed in README "Data sources".
 # A price is a number, or {forecast: <forecast>/<region>, long_term: <price>}: the latest published forecast,
 # fading to long_term over infra.project.FADE_YEARS years.
+# Optional per project (defaults change nothing): depreciation_years, decline_rate, ramp_years, closure_cost,
+# fx_usdcad (when set, capex, unit_cost and closure_cost are in CAD). See infra.project.cash_flows.
 projects:
   alberta_gas_plant:
     segment: power
@@ -38,5 +40,6 @@ projects:
     output: 150_000                    # Mcf helium/yr [placeholder]
     price: 330                         # USD/Mcf [source] USGS MCS 2026: 2025 Grade-A base price ~$12/m3 (~$330/Mcf)
     unit_cost: 60                      # USD/Mcf [placeholder]
+    decline_rate: 0.10                 # yearly output decline as the reservoir depletes [placeholder]
     tax_rate: 0.25                     # [placeholder]
     discount_rate: 0.12                # [placeholder]
