@@ -1,0 +1,8 @@
+[run]
+source = infra, src, web, dags
+branch = true
+
+[report]
+fail_under = 90
+show_missing = true
+skip_covered = true
