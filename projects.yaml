@@ -1,0 +1,42 @@
+# Projects to value. Money in USD, real terms. Each value is tagged [source] or [placeholder]: replace the
+# placeholders with project-specific numbers before relying on a result. Sources are listed in README "Data sources".
+# A price is a number, or {forecast: <forecast>/<region>, long_term: <price>}: the latest published forecast,
+# fading to long_term over infra.project.FADE_YEARS years.
+projects:
+  alberta_gas_plant:
+    segment: power
+    # [source] ~$2,500/kW for new combined-cycle proposals (IEEFA, Apr 2026) x 450 MW; EIA's 2023 built average was $898/kW
+    capex: [562_500_000, 562_500_000]
+    life_years: 25                     # [placeholder]
+    output: 3_500_000                  # MWh/yr: 450 MW at ~90% capacity factor [placeholder]
+    price: 85                          # USD/MWh fixed PPA with a data center [placeholder]
+    unit_cost: 6                       # USD/MWh non-fuel O&M [placeholder]
+    fuel:
+      per_unit: 7.0                    # MMBtu per MWh heat rate [placeholder]
+      # [source] EIA AEO2025 Reference: Henry Hub $2.88 (2025) rising to $4.80 (2050), 2024$; ~4.0 is the
+      # average over this plant's life. AECO basis not modelled.
+      price: {forecast: commodity_price/HENRY_HUB, long_term: 4.0}
+    tax_rate: 0.23                     # federal 15% + Alberta 8% corporate rate
+    discount_rate: 0.08                # [placeholder]
+
+  copper_mine:
+    segment: critical_minerals
+    # [source] $18,200 per tonne of annual capacity, greenfield median (FactSet, Jul 2026) x 100 kt/yr
+    capex: [550_000_000, 750_000_000, 520_000_000]
+    life_years: 20                     # [placeholder]
+    output: 100_000                    # tonnes payable copper/yr [placeholder]
+    price: {forecast: commodity_price/COPPER, long_term: 10_000}  # USD/t; long-term [placeholder]
+    # [source] between Cochilco 2025 Chile cash cost (180.8 c/lb ~ $3,990/t) and net cost (294.7 c/lb ~ $6,500/t)
+    unit_cost: 5_500
+    tax_rate: 0.30                     # income tax + mining tax + royalty, combined [placeholder]
+    discount_rate: 0.08                # [placeholder]
+
+  helium_plant:
+    segment: semiconductor_gases
+    capex: [60_000_000]                # [placeholder]
+    life_years: 15                     # [placeholder]
+    output: 150_000                    # Mcf helium/yr [placeholder]
+    price: 330                         # USD/Mcf [source] USGS MCS 2026: 2025 Grade-A base price ~$12/m3 (~$330/Mcf)
+    unit_cost: 60                      # USD/Mcf [placeholder]
+    tax_rate: 0.25                     # [placeholder]
+    discount_rate: 0.12                # [placeholder]
