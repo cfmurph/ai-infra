@@ -15,7 +15,11 @@ FADE_YEARS = 5
 
 
 def load(path: str | Path | None = None) -> dict[str, dict]:
-    return yaml.safe_load(Path(path or os.environ.get("INFRA_PROJECTS", DEFAULT_PATH)).read_text())["projects"]
+    projects = yaml.safe_load(Path(path or os.environ.get("INFRA_PROJECTS", DEFAULT_PATH)).read_text())["projects"]
+    for p in projects.values():
+        if p.get("fx_usdcad") == "latest":
+            p["fx_usdcad"] = float(storage.read("raw", "boc_fx", "latest.parquet")["usdcad"].dropna().iloc[-1])
+    return projects
 
 
 def latest_forecasts(names) -> dict[str, pd.DataFrame]:
