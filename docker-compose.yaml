@@ -2,7 +2,7 @@
 # no example DAGs), plus the forecast API and the project datastore.
 #
 # This file on its own is the DEV environment: local datastore, code bind-mounted for live edits, dev passwords.
-#   docker compose up -d        Airflow UI: http://localhost:8080 (airflow / airflow)   API: http://localhost:8000
+#   docker compose up -d        Airflow UI: http://localhost:8080 (airflow / airflow)   API: http://localhost:8000   Website: http://localhost:8501
 # PROD adds docker-compose.prod.yaml and envs/prod.env (see README "Environments"); CI deploys it.
 x-datastore-env:
   &datastore-env
@@ -175,6 +175,7 @@ services:
 
   api:
     build: .
+    image: ai-infra-app:dev  # one image for the API and the website
     ports:
       - "8000:8000"
     environment:
@@ -187,6 +188,24 @@ services:
         required: false
     restart: always
 
+
+  web:
+    image: ai-infra-app:dev  # built by the api service
+    command: ["streamlit", "run", "web/app.py", "--server.address=0.0.0.0", "--server.port=8501",
+              "--server.headless=true", "--browser.gatherUsageStats=false"]
+    ports:
+      - "8501:8501"
+    environment:
+      <<: *datastore-env
+    volumes:
+      - ./config.yaml:/app/config.yaml:ro
+      - ./projects.yaml:/app/projects.yaml:ro
+      - ./web:/app/web:ro
+    depends_on:
+      seaweedfs:
+        condition: service_healthy
+        required: false
+    restart: always
 volumes:
   postgres-db-volume:
   seaweedfs-volume:
