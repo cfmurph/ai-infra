@@ -28,6 +28,12 @@ def test_shows_valuations_prices_and_reacts_to_sliders(app, cfg, prices):
                                 "model_version": 1, "holdout_mae": 0.1, "method": ["no_change", "model"]}),
                   "forecasts", "commodity_price", "as_of=2026-09.parquet")
     pipeline.value_projects(cfg, today=pd.Timestamp("2026-11-29"))
+    pipeline.save_scenarios([pipeline.scenario_value(cfg, n, s) for n in project.load() for s in ("low", "base", "high")],
+                            today=pd.Timestamp("2026-11-29"))
+    pipeline.save_monte_carlo([pipeline.simulate_batch(cfg, n, 0) for n in project.load()], today=pd.Timestamp("2026-11-29"))
+    storage.write(pd.DataFrame({"region": ["COPPER"], "candidate": ["damped_momentum"], "error": [0.07],
+                                "no_change_error": [0.06], "tests": [8], "beats_no_change": [False]}),
+                  "backtest", "commodity_price.parquet")
 
     app.run()
     assert not app.exception
@@ -42,6 +48,8 @@ def test_shows_valuations_prices_and_reacts_to_sliders(app, cfg, prices):
     assert any("2026-09 forecast" in c.value for c in app.caption)
     app.selectbox[1].set_value("COPPER").run()
     assert any("model did worse" in c.value for c in app.caption)
+    assert any("NPV range from" in m.value for m in app.markdown)
+    assert any("Walk-forward backtest" in m.value for m in app.markdown)
     app.selectbox[1].set_value("NICKEL").run()  # price history but no published forecast
     assert not app.exception
     assert not any("forecast made" in c.value for c in app.caption)

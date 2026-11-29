@@ -24,6 +24,14 @@ def heartbeat(context) -> None:
         requests.get(url, timeout=10)
 
 
+
+def post_report(text: str) -> None:
+    """Send the monthly report to a chat webhook when REPORT_WEBHOOK_URL is set (it is always saved under reports/)."""
+    url = os.environ.get("REPORT_WEBHOOK_URL")
+    if url:
+        requests.post(url, json={"text": text[:3000]}, timeout=10)
+
+
 DEFAULT_ARGS = {
     "on_failure_callback": notify_failure,  # runs after the last retry fails
     "retries": 2,  # the outside data APIs fail now and then
