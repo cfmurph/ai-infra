@@ -38,6 +38,8 @@ x-airflow-common:
     AIRFLOW_CONFIG: '/opt/airflow/config/airflow.cfg'
     PYTHONPATH: /opt/airflow  # so DAGs can import the infra package
     MLFLOW_DISABLE_AGENT_HINT: '1'
+    EIA_API_KEY: ${EIA_API_KEY:-}
+    AESO_API_KEY: ${AESO_API_KEY:-}
   volumes:
     - ./dags:/opt/airflow/dags
     - ./infra:/opt/airflow/infra

@@ -10,8 +10,13 @@ SERIES = {"V80691335": "mortgage_5y", "V39079": "policy_rate"}
 
 
 def fetch(regions: list[str]) -> pd.DataFrame:
+    return fetch_series(SERIES)
+
+
+def fetch_series(series_names: dict[str, str]) -> pd.DataFrame:
+    """Valet series -> monthly averages, one column per series."""
     cols = []
-    for series, name in SERIES.items():
+    for series, name in series_names.items():
         r = requests.get(URL.format(series), timeout=120)
         r.raise_for_status()
         obs = r.json()["observations"]
