@@ -1,0 +1,21 @@
+# What the pipelines cover. Most extensions are a change here.
+
+# Series name: display name. Each source validates its own series; this maps every one to a name.
+regions:
+  COPPER: Copper (USD/t)
+  NICKEL: Nickel (USD/t)
+  ALUMINUM: Aluminum (USD/t)
+  URANIUM: Uranium (USD/lb)
+  HENRY_HUB: Henry Hub natural gas (USD/MMBtu)
+
+# One entry per thing to forecast. Each gets its own forecast_<name> and monitor_<name> DAG.
+forecasts:
+  commodity_price:
+    target: fred_commodities.price    # <source>.<column> to forecast
+    sources: [fred_commodities, boc_rates]  # every numeric column of these becomes a feature
+    horizon_months: 3
+    holdout_months: 24
+    train_start: "2005-01-01"
+    candidates: [gradient_boosting, damped_momentum]
+    monitor:
+      max_error_ratio: 1.5            # alert if live error > 1.5 × the model's holdout error

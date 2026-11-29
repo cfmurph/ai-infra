@@ -1,0 +1,193 @@
+# Airflow 3.4.0 trimmed from the official docker-compose.yaml (LocalExecutor, no redis/worker/flower/triggerer,
+# no example DAGs), plus the forecast API and the project datastore.
+#
+# This file on its own is the DEV environment: local datastore, code bind-mounted for live edits, dev passwords.
+#   docker compose up -d        Airflow UI: http://localhost:8080 (airflow / airflow)   API: http://localhost:8000
+# PROD adds docker-compose.prod.yaml and envs/prod.env (see README "Environments"); CI deploys it.
+x-datastore-env:
+  &datastore-env
+  INFRA_ENV: ${INFRA_ENV:-dev}
+  DATA_URI: ${DATA_URI:-s3://infra}
+  AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-infra}
+  AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-infra-secret}
+  AWS_ENDPOINT_URL: ${AWS_ENDPOINT_URL:-http://seaweedfs:8333}
+  MLFLOW_S3_ENDPOINT_URL: ${AWS_ENDPOINT_URL:-http://seaweedfs:8333}
+  AWS_REGION: ${AWS_REGION:-us-east-1}
+  MLFLOW_TRACKING_URI: ${MLFLOW_TRACKING_URI:-postgresql+psycopg://mlflow:mlflow@mlflow-db/mlflow}
+
+x-airflow-common:
+  &airflow-common
+  build:
+    context: .
+    dockerfile: Dockerfile.airflow
+  image: infra-airflow:3.4.0
+  environment:
+    &airflow-common-env
+    <<: *datastore-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__AUTH_MANAGER: airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg://airflow:${AIRFLOW_DB_PASSWORD:-airflow}@postgres/airflow
+    AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY:-}
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: 'true'
+    AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: 'http://airflow-apiserver:8080/execution/'
+    AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET:-airflow_jwt_secret}
+    AIRFLOW__API_AUTH__JWT_ISSUER: airflow
+    AIRFLOW__API__INSTANCE_NAME: Infra (${INFRA_ENV:-dev})
+    AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: 'true'
+    AIRFLOW_CONFIG: '/opt/airflow/config/airflow.cfg'
+    PYTHONPATH: /opt/airflow  # so DAGs can import the infra package
+    MLFLOW_DISABLE_AGENT_HINT: '1'
+  volumes:
+    - ./dags:/opt/airflow/dags
+    - ./infra:/opt/airflow/infra
+    - ./config.yaml:/opt/airflow/config.yaml:ro
+    - ./projects.yaml:/opt/airflow/projects.yaml:ro
+    - ./logs:/opt/airflow/logs
+    - ./config:/opt/airflow/config
+  user: "${AIRFLOW_UID:-50000}:0"
+  depends_on:
+    &airflow-common-depends-on
+    postgres:
+      condition: service_healthy
+    seaweedfs:
+      condition: service_healthy
+      required: false  # not started in prod
+    mlflow-db:
+      condition: service_healthy
+      required: false
+
+services:
+  # Project datastore (local). S3-compatible object storage for all project files.
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.55
+    environment:
+      AWS_ACCESS_KEY_ID: infra
+      AWS_SECRET_ACCESS_KEY: infra-secret
+      S3_BUCKET: infra  # created on startup if missing
+    ports:
+      - "8333:8333"  # S3 API, for DuckDB / local scripts
+    volumes:
+      - seaweedfs-volume:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8333/healthz"]
+      interval: 10s
+      retries: 10
+      start_period: 10s
+    restart: always
+
+  # Project datastore (local). MLflow runs and model registry.
+  mlflow-db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: mlflow
+      POSTGRES_PASSWORD: mlflow
+      POSTGRES_DB: mlflow
+    ports:
+      - "5433:5432"
+    volumes:
+      - mlflow-db-volume:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "mlflow"]
+      interval: 10s
+      retries: 5
+      start_period: 5s
+    restart: always
+
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: ${AIRFLOW_DB_PASSWORD:-airflow}
+      POSTGRES_DB: airflow
+    volumes:
+      - postgres-db-volume:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "airflow"]
+      interval: 10s
+      retries: 5
+      start_period: 5s
+    restart: always
+
+  airflow-apiserver:
+    <<: *airflow-common
+    command: api-server
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/api/v2/monitor/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: always
+    depends_on:
+      <<: *airflow-common-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+
+  airflow-scheduler:
+    <<: *airflow-common
+    command: scheduler
+    healthcheck:
+      test: ["CMD-SHELL", 'airflow jobs check --job-type SchedulerJob --hostname "$${HOSTNAME}"']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: always
+    depends_on:
+      <<: *airflow-common-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+
+  airflow-dag-processor:
+    <<: *airflow-common
+    command: dag-processor
+    healthcheck:
+      test: ["CMD-SHELL", 'airflow jobs check --job-type DagProcessorJob --hostname "$${HOSTNAME}"']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: always
+    depends_on:
+      <<: *airflow-common-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+
+  airflow-init:
+    <<: *airflow-common
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        mkdir -p /opt/airflow/{logs,dags,config}
+        /entrypoint airflow config list >/dev/null
+        chown -R "${AIRFLOW_UID:-50000}:0" /opt/airflow/{logs,dags,config}
+    environment:
+      <<: *airflow-common-env
+      _AIRFLOW_DB_MIGRATE: 'true'
+      _AIRFLOW_WWW_USER_CREATE: 'true'
+      _AIRFLOW_WWW_USER_USERNAME: airflow
+      _AIRFLOW_WWW_USER_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:-airflow}
+    user: "0:0"
+
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      <<: *datastore-env
+    volumes:
+      - ./config.yaml:/app/config.yaml:ro
+    depends_on:
+      seaweedfs:
+        condition: service_healthy
+        required: false
+    restart: always
+
+volumes:
+  postgres-db-volume:
+  seaweedfs-volume:
+  mlflow-db-volume:
