@@ -1,5 +1,6 @@
-"""Task failure alerts: post to a chat webhook (Slack or Google Chat incoming webhook) when ALERT_WEBHOOK_URL is set."""
+"""Task defaults for every DAG: retries, a time limit, failure alerts to a chat webhook, and a "still alive" ping."""
 import os
+from datetime import timedelta
 
 import requests
 
@@ -13,4 +14,20 @@ def notify_failure(context) -> None:
     requests.post(url, json={"text": text[:3000]}, timeout=10)
 
 
-DEFAULT_ARGS = {"on_failure_callback": notify_failure}
+def heartbeat(context) -> None:
+    """Ping an outside monitor (e.g. healthchecks.io) after the weekly ingest succeeds.
+
+    Failure alerts can't fire when Airflow itself is down; the outside monitor alerts when these pings stop.
+    """
+    url = os.environ.get("HEARTBEAT_URL")
+    if url:
+        requests.get(url, timeout=10)
+
+
+DEFAULT_ARGS = {
+    "on_failure_callback": notify_failure,  # runs after the last retry fails
+    "retries": 2,  # the outside data APIs fail now and then
+    "retry_delay": timedelta(minutes=5),
+    "retry_exponential_backoff": True,
+    "execution_timeout": timedelta(hours=1),  # a stuck task would block every later run (max_active_runs=1)
+}

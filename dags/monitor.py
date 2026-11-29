@@ -16,7 +16,7 @@ def monitor_dag(fc: Forecast):
     @dag(dag_id=f"monitor_{fc.name}", schedule=[assets.forecasts(fc.name)], start_date=datetime(2026, 1, 1),
          catchup=False, max_active_runs=1, tags=["infra"], default_args=alerts.DEFAULT_ARGS)
     def _dag():
-        @task
+        @task(retries=0)  # drift is not transient: alert at once
         def score_past_forecasts() -> int:
             from infra import pipeline
             return len(pipeline.monitor(fc))
