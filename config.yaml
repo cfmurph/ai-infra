@@ -9,8 +9,9 @@ regions:
   HENRY_HUB: Henry Hub natural gas (USD/MMBtu)
 
 # Sources fetched weekly into raw/<source>/ but not yet model features. To use one as a feature, move it into a
-# forecast's `sources`. eia and aeso_pool need EIA_API_KEY / AESO_API_KEY in the environment (.env locally).
-ingest_only: [boc_fx, imf_lithium, eia, aeso_pool]
+# forecast's `sources`. Add eia / aeso_pool here once EIA_API_KEY / AESO_API_KEY are in the environment (.env locally);
+# without a key their fetch fails every week and sends an alert.
+ingest_only: [boc_fx, imf_lithium]
 
 # One entry per thing to forecast. Each gets its own forecast_<name> and monitor_<name> DAG.
 forecasts:
