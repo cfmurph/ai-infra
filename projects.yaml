@@ -65,3 +65,17 @@ projects:
     tax_rate: 0.27                     # [source] Chile first-category corporate tax
     depreciation_years: 4              # [placeholder] Chile's accelerated depreciation (about 1/3 of useful life)
     discount_rate: 0.08                # [source] study's NPV8
+
+# Price decks for the scenarios DAG: multipliers on each project's base case (keys: price, capex, discount_rate,
+# fuel; a missing key means 1). [placeholder] Simple ±20% decks; swap in EIA AEO low/high cases when wanted.
+scenarios:
+  low: {price: 0.8, capex: 1.15, fuel: 1.2}
+  base: {}
+  high: {price: 1.2, fuel: 0.8}
+
+# Monte Carlo DAG: each run scales the selling price and capex by lognormal draws (median 1). [placeholder] spreads.
+monte_carlo:
+  runs: 2000
+  batches: 4       # parallel mapped tasks per project
+  price_sd: 0.25   # ~ +/-25% one-sigma on the price
+  capex_sd: 0.15

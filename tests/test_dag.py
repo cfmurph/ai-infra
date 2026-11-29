@@ -25,6 +25,8 @@ def test_dags_load_and_are_wired_by_assets(cfg, bag):
 
     assert bag.dags["value_projects"].task_ids == ["list_projects", "value", "save"]
     assert bag.dags["value_projects"].get_task("value").is_mapped
+    for dag_id, task_id in [("scenarios", "value"), ("monte_carlo", "simulate"), ("backtest_commodity_price", "evaluate")]:
+        assert bag.dags[dag_id].get_task(task_id).is_mapped
 
 
 def test_reliability_defaults(bag):
@@ -46,17 +48,25 @@ def test_force_param_skips_the_new_month_check(bag, monkeypatch):
 
 def test_every_task_runs_its_pipeline_step(bag, monkeypatch):
     calls = []
-    steps = ["ingest", "has_new_month", "train", "publish", "monitor", "value_project", "save_valuations"]
+    steps = ["ingest", "has_new_month", "train", "publish", "monitor", "value_project", "save_valuations",
+             "scenario_value", "save_scenarios", "simulate_batch", "save_monte_carlo", "backtest_origins", "backtest",
+             "save_backtest", "prune_snapshots", "monthly_report"]
     for step in steps:
         monkeypatch.setattr(pipeline, step, lambda *args, _step=step, **kwargs: calls.append(_step) or [])
     context = {}
     monkeypatch.setattr("airflow.sdk.get_current_context", lambda: context)
-    args = {"value": {"name": "copper_mine"}, "save": {"results": []}}
+    args = {("value_projects", "value"): {"name": "copper_mine"}, ("value_projects", "save"): {"results": []},
+            ("scenarios", "value"): {"name": "copper_mine", "scenario": "low"}, ("scenarios", "save"): {"rows": []},
+            ("monte_carlo", "simulate"): {"name": "copper_mine", "batch": 1}, ("monte_carlo", "save"): {"batches": []},
+            ("backtest_commodity_price", "evaluate"): {"candidate": "damped_momentum", "origin": "2026-07-01"},
+            ("backtest_commodity_price", "summarize"): {"results": [[]]}}
     for dag in bag.dags.values():
         for task in dag.tasks:
-            task.python_callable(**args.get(task.task_id, {}))
+            result = task.python_callable(**args.get((dag.dag_id, task.task_id), {}))
+            if task.task_type == "_BashDecoratedOperator":
+                assert "KEEP_" not in result  # the retention constants were filled in
     assert sorted(set(calls)) == sorted(steps)
-    assert context["project_name"] == "copper_mine"  # the mapped task's UI label
+    assert context["label"] == "damped_momentum from 2026-07"  # mapped tasks set their UI label
 
 
 def test_every_task_alerts_on_failure(bag):

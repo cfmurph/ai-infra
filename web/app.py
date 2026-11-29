@@ -39,12 +39,8 @@ def years(x) -> str:
 
 
 def adjust(p: dict, price_pct: float, capex_pct: float, rate_pct: float) -> dict:
-    """A copy of project p with the long-term price and capex scaled, and a new discount rate."""
-    f = 1 + price_pct / 100
-    price = p["price"]
-    price = {**price, "long_term": price["long_term"] * f} if isinstance(price, dict) else price * f
-    return {**p, "price": price, "capex": [c * (1 + capex_pct / 100) for c in p["capex"]],
-            "discount_rate": rate_pct / 100}
+    """A copy of project p with the selling price and capex scaled, and a new discount rate."""
+    return {**project.scaled(p, price=1 + price_pct / 100, capex=1 + capex_pct / 100), "discount_rate": rate_pct / 100}
 
 
 st.set_page_config(page_title="AI infrastructure valuations", layout="wide")
@@ -96,6 +92,15 @@ with detail:
     if sensitivity is not None:
         st.markdown("**NPV and IRR with each input 20% lower or higher** (last pipeline run, projects.yaml values)")
         st.dataframe(sensitivity[sensitivity["project"] == name].drop(columns="project"), hide_index=True)
+    scenarios, _ = latest("scenarios")
+    if scenarios is not None:
+        st.markdown("**Price decks** (multipliers in projects.yaml `scenarios:`)")
+        st.dataframe(scenarios[scenarios["project"] == name][["scenario", "npv", "irr", "payback_years"]], hide_index=True)
+    ranges, _ = latest("monte_carlo")
+    if ranges is not None and name in set(ranges["project"]):
+        r = ranges[ranges["project"] == name].iloc[0]
+        st.markdown(f"**NPV range from {int(r['runs']):,} random price and capex draws:** P10 {money(r['p10'])}, "
+                    f"P50 {money(r['p50'])}, P90 {money(r['p90'])}; chance of losing money {r['loss_chance']:.0%}.")
 
 with prices:
     history = read("raw", FORECAST.target_source, "latest.parquet")
@@ -123,6 +128,12 @@ with prices:
             st.info("No forecast has reached its target month yet, so there is nothing to score.")
         else:
             st.dataframe(report.rename(columns={"live_mae": "live error", "holdout_mae": "test error"}), hide_index=True)
+
+        backtest = read("backtest", f"{FORECAST.name}.parquet")
+        if backtest is not None:
+            st.markdown(f"**Walk-forward backtest for this series** (average {FORECAST.horizon_months}-month error, "
+                        "each model trained only on data known at the time)")
+            st.dataframe(backtest[backtest["region"] == region].drop(columns="region"), hide_index=True)
 
 with sources:
     text = README.read_text() if README.exists() else ""

@@ -25,3 +25,13 @@ def test_heartbeat_pings_only_when_configured(monkeypatch):
     monkeypatch.setenv("HEARTBEAT_URL", "https://hc.example/abc")
     alerts.heartbeat({})
     assert pings == ["https://hc.example/abc"]
+
+
+def test_report_posts_only_when_configured(monkeypatch):
+    posts = []
+    monkeypatch.setattr("requests.post", lambda url, json, timeout: posts.append((url, json["text"])))
+    alerts.post_report("hello")
+    assert posts == []
+    monkeypatch.setenv("REPORT_WEBHOOK_URL", "https://hooks.example/r")
+    alerts.post_report("x" * 5000)
+    assert posts == [("https://hooks.example/r", "x" * 3000)]
