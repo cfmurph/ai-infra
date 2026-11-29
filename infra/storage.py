@@ -50,10 +50,14 @@ def read(*parts: str) -> pd.DataFrame:
 
 
 def write_json(obj, *parts: str) -> None:
+    write_text(json.dumps(obj, indent=2), *parts)
+
+
+def write_text(text: str, *parts: str) -> None:
     fs, path = _fs(uri(*parts))
     fs.makedirs(str(Path(path).parent), exist_ok=True)
     with fs.open(path, "w") as f:
-        json.dump(obj, f, indent=2)
+        f.write(text)
 
 
 def read_json(*parts: str, default=None):
@@ -62,3 +66,8 @@ def read_json(*parts: str, default=None):
     fs, path = _fs(uri(*parts))
     with fs.open(path) as f:
         return json.load(f)
+
+
+def delete(*parts: str) -> None:
+    fs, path = _fs(uri(*parts))
+    fs.rm(path)

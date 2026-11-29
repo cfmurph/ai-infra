@@ -19,4 +19,7 @@ if command -v ufw >/dev/null; then
   sudo ufw allow 22/tcp && sudo ufw --force enable
 fi
 
+# Weekly cleanup of Airflow's run history (Sundays 03:00); the script is copied by each deploy.
+( crontab -l 2>/dev/null | grep -v clean-airflow-db.sh; echo "0 3 * * 0 bash /opt/infra/clean-airflow-db.sh >> /opt/infra/logs/clean-airflow-db.log 2>&1" ) | crontab -
+
 echo "Done. Log out and back in so the docker group applies, then run a deploy from GitHub Actions."

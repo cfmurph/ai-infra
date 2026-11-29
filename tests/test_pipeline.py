@@ -43,3 +43,41 @@ def test_monitor_saves_its_report_before_alerting(fc, boc):
     with pytest.raises(ValueError, match="drifted"):
         pipeline.monitor(fc)
     assert len(storage.read("monitoring", f"{fc.name}.parquet")) == 2
+
+
+def test_backtest_trains_only_on_what_was_known(fc, cfg, tables, monkeypatch):
+    for name, df in tables.items():
+        storage.write(df, "raw", name, "latest.parquet")
+    origins = pipeline.backtest_origins(fc)
+    assert len(origins) == fc.holdout_months // fc.horizon_months and origins == sorted(origins)
+
+    seen = []
+    real = pipeline.ForecastModel
+
+    class Spy(real):
+        def fit(self, df):
+            seen.append(df["date"].max())
+            return super().fit(df)
+
+    monkeypatch.setattr(pipeline, "ForecastModel", Spy)
+    rows = [r for o in origins for r in pipeline.backtest(fc, cfg, "gradient_boosting", o)]
+    for origin, last_train in zip(origins, seen):
+        assert last_train + pd.DateOffset(months=fc.horizon_months) < pd.Timestamp(origin)
+    summary = pipeline.save_backtest(fc, rows)
+    assert set(summary["region"]) == set(cfg.regions) and (summary["tests"] == len(origins)).all()
+    assert summary["beats_no_change"].dtype == bool
+
+
+def test_prune_snapshots_keeps_latest_and_recent(cfg):
+    df = pd.DataFrame({"x": [1]})
+    for f in ["fetched=2025-01-05.parquet", "fetched=2026-06-01.parquet", "latest.parquet"]:
+        storage.write(df, "raw", "fred_commodities", f)
+    assert pipeline.prune_snapshots(keep_months=12, today=pd.Timestamp("2026-11-29")) == 1
+    assert storage.list_files("raw", "fred_commodities") == ["fetched=2026-06-01.parquet", "latest.parquet"]
+
+
+def test_monthly_report_saves_markdown(cfg):
+    pipeline.value_projects(cfg, today=pd.Timestamp("2026-11-29"))
+    text = pipeline.monthly_report(today=pd.Timestamp("2026-11-29"))
+    assert "## Valuations (as of 2026-11)" in text and "copper_mine" in text and "Scenarios" not in text
+    assert storage.list_files("reports") == ["2026-11.md"]
