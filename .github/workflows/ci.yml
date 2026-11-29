@@ -24,7 +24,12 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -r requirements.txt -c https://raw.githubusercontent.com/apache/airflow/constraints-3.4.0/constraints-3.12.txt
-      - run: pytest -v
+      - run: coverage run -m pytest -v
+      - name: Coverage (90% total and per file)
+        run: |
+          coverage report
+          coverage json -q -o coverage.json
+          python -c "import json,sys; low={f: round(d['summary']['percent_covered']) for f, d in json.load(open('coverage.json'))['files'].items() if d['summary']['percent_covered'] < 90}; sys.exit(f'Files below 90% coverage: {low}' if low else 0)"
       - name: Render dev and prod compose configs
         run: |
           docker compose config -q

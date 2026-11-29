@@ -41,6 +41,9 @@ def test_shows_valuations_prices_and_reacts_to_sliders(app, cfg, prices):
     assert any("2026-09 forecast" in c.value for c in app.caption)
     app.selectbox[1].set_value("COPPER").run()
     assert any("model did worse" in c.value for c in app.caption)
+    app.selectbox[1].set_value("NICKEL").run()  # price history but no published forecast
+    assert not app.exception
+    assert not any("forecast made" in c.value for c in app.caption)
 
 
 @pytest.mark.parametrize("name", ["copper_mine", "helium_plant"])  # price from a forecast / a fixed price
