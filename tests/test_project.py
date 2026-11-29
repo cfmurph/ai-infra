@@ -95,3 +95,10 @@ def test_sensitivity_moves_each_variable_both_ways():
     assert s.loc[("capex", -0.2), "npv"] > base_npv > s.loc[("capex", 0.2), "npv"]
     assert s.loc[("discount_rate", -0.2), "npv"] > base_npv > s.loc[("discount_rate", 0.2), "npv"]
     assert s.loc[("capex", 0.2), "npv"] == pytest.approx(base_npv - 20)  # capex paid in year 0, undiscounted
+
+
+def test_fx_latest_reads_the_newest_bank_of_canada_rate(tmp_path):
+    storage.write(pd.DataFrame({"date": pd.to_datetime(["2026-10-01", "2026-11-01"]), "usdcad": [1.38, 1.42]}),
+                  "raw", "boc_fx", "latest.parquet")
+    (tmp_path / "p.yaml").write_text("projects:\n  x: {fx_usdcad: latest}\n  y: {fx_usdcad: 1.3}\n  z: {}\n")
+    assert project.load(tmp_path / "p.yaml") == {"x": {"fx_usdcad": 1.42}, "y": {"fx_usdcad": 1.3}, "z": {}}
