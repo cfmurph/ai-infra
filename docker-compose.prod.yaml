@@ -1,7 +1,8 @@
 # PROD overlay. Used with the base file by deploy/deploy.sh:
 #   docker compose -f docker-compose.yaml -f docker-compose.prod.yaml --env-file envs/prod.env up -d
 # Differences from dev: released images from ghcr.io (code baked in, tagged with the git SHA), no code bind mounts,
-# cloud datastore from envs/prod.env instead of the local containers, Airflow UI only on the VM's localhost.
+# cloud datastore from envs/prod.env instead of the local containers, nothing listening on public ports: the website
+# and API are reached only through the Cloudflare Tunnel (behind Cloudflare Access), the Airflow UI over SSH.
 # !reset/!override tags don't survive YAML anchors, so each Airflow service repeats build/volumes.
 x-prod-airflow:
   &prod-airflow
@@ -45,11 +46,21 @@ services:
     image: ghcr.io/cfmurph/ai-infra/api:${IMAGE_TAG:?set IMAGE_TAG}
     build: !reset null
     volumes: !reset []
+    ports: !override ["127.0.0.1:8000:8000"]  # public only through the tunnel; deploy.sh health-checks localhost
     restart: unless-stopped
 
   web:
     image: ghcr.io/cfmurph/ai-infra/api:${IMAGE_TAG:?set IMAGE_TAG}
     build: !reset null
     volumes: !reset []
-    ports: !override ["127.0.0.1:8501:8501"]  # no login yet: reach it over an SSH tunnel until Cloudflare Access is set up
+    ports: !override ["127.0.0.1:8501:8501"]
+    restart: unless-stopped
+
+  # Outbound-only connection to Cloudflare, so the VM needs no open ports. The tunnel's public hostnames
+  # (website -> http://web:8501, API -> http://api:8000) and the Access login policy live in the Cloudflare dashboard.
+  cloudflared:
+    image: cloudflare/cloudflared:2026.11.2
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?set CLOUDFLARE_TUNNEL_TOKEN}
     restart: unless-stopped
