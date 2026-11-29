@@ -60,7 +60,7 @@ def cash_flows(p: dict, forecasts: dict[str, pd.DataFrame]) -> tuple[pd.DataFram
     depreciation = capex.sum() / dep_years * (operating & (op_year < dep_years)) if dep_years else np.zeros(years)
     closure = np.where(op_year == p["life_years"] - 1, p.get("closure_cost", 0) / fx, 0.0)
     # shortcut: no loss carry-forward or debt, so loss years pay zero tax; add those for an investment memo.
-    tax = p["tax_rate"] * np.maximum(revenue - opex - depreciation, 0)
+    tax = p["tax_rate"] * np.maximum(revenue - opex - depreciation - closure, 0)
     capex_by_year = np.pad(capex, (0, years - len(capex)))
     df = pd.DataFrame({"year": np.arange(years), "price": price.round(2), "capex": capex_by_year,
                        "revenue": revenue, "opex": opex, "tax": tax, "depreciation": depreciation, "closure": closure})
@@ -97,12 +97,15 @@ def value(name: str, p: dict, forecasts: dict[str, pd.DataFrame]) -> tuple[dict,
 
 
 def sensitivity(name: str, p: dict, forecasts: dict[str, pd.DataFrame], step: float = 0.2) -> pd.DataFrame:
-    """NPV and IRR with long-term price, capex and discount rate each moved by -step and +step."""
+    """NPV and IRR with price, capex and discount rate each moved by -step and +step.
+
+    A forecast price moves only its long_term value; a fixed price moves every year. Fuel prices do not move.
+    """
     rows = []
-    for variable in ("long_term_price", "capex", "discount_rate"):
+    for variable in ("price", "capex", "discount_rate"):
         for change in (-step, step):
             q = dict(p)
-            if variable == "long_term_price":
+            if variable == "price":
                 q["price"] = {**p["price"], "long_term": p["price"]["long_term"] * (1 + change)} \
                     if isinstance(p["price"], dict) else p["price"] * (1 + change)
             elif variable == "capex":
