@@ -55,7 +55,8 @@ jobs:
   deploy:
     needs: [build]
     # Runs after a successful build on main, or on its own for a manual (rollback) deploy.
-    if: always() && (needs.build.result == 'success' || github.event_name == 'workflow_dispatch')
+    # Off until a server exists: set repo variable DEPLOY_ENABLED=true once the PROD_* secrets are in place (phase F).
+    if: always() && vars.DEPLOY_ENABLED == 'true' && (needs.build.result == 'success' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     environment: production  # waits for approval; holds the PROD_* secrets
     permissions:

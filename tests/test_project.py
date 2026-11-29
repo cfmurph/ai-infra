@@ -73,7 +73,7 @@ def test_ramp_years_reach_full_output_linearly():
 
 
 def test_closure_cost_paid_in_last_operating_year():
-    assert fcf(closure_cost=30) == [-100, 50, 50, 20]
+    assert fcf(closure_cost=30) == [-100, 50, 50, 35]  # closure is tax-deductible: tax (100 - 30) / 2
 
 
 def test_fx_converts_cad_costs_to_usd():
@@ -91,7 +91,7 @@ def test_sensitivity_moves_each_variable_both_ways():
     s = project.sensitivity("x", BASE, {}).set_index(["variable", "change"])
     assert len(s) == 6
     base_npv = project.value("x", BASE, {})[0]["npv"]
-    assert s.loc[("long_term_price", 0.2), "npv"] > base_npv > s.loc[("long_term_price", -0.2), "npv"]
+    assert s.loc[("price", 0.2), "npv"] > base_npv > s.loc[("price", -0.2), "npv"]
     assert s.loc[("capex", -0.2), "npv"] > base_npv > s.loc[("capex", 0.2), "npv"]
     assert s.loc[("discount_rate", -0.2), "npv"] > base_npv > s.loc[("discount_rate", 0.2), "npv"]
     assert s.loc[("capex", 0.2), "npv"] == pytest.approx(base_npv - 20)  # capex paid in year 0, undiscounted
