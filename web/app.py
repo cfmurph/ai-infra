@@ -14,7 +14,6 @@ README = Path(__file__).resolve().parent.parent / "README.md"
 FORECAST = next(iter(CFG.forecasts.values()))
 
 
-@st.cache_data(ttl=600)  # the pipeline writes weekly; re-read at most every 10 minutes
 def latest(*folder: str) -> tuple[pd.DataFrame | None, str | None]:
     """The newest as_of=YYYY-MM file in a results folder, and its month."""
     files = storage.list_files(*folder)
@@ -23,7 +22,6 @@ def latest(*folder: str) -> tuple[pd.DataFrame | None, str | None]:
     return storage.read(*folder, files[-1]), files[-1].removeprefix("as_of=").removesuffix(".parquet")
 
 
-@st.cache_data(ttl=600)
 def read(*parts: str) -> pd.DataFrame | None:
     return storage.read(*parts) if storage.exists(*parts) else None
 
@@ -71,7 +69,8 @@ with detail:
     name = st.selectbox("Project", list(PROJECTS), format_func=lambda n: n.replace("_", " ").title())
     p = PROJECTS[name]
     c1, c2, c3 = st.columns(3)
-    price_pct = c1.slider("Long-term price", -50, 50, 0, 5, format="%d%%", help="Change vs projects.yaml")
+    price_pct = c1.slider("Selling price", -50, 50, 0, 5, format="%d%%",
+                          help="Change vs projects.yaml; scales the long-term price when the price comes from a forecast")
     capex_pct = c2.slider("Capex", -50, 50, 0, 5, format="%d%%", help="Change vs projects.yaml")
     rate = c3.slider("Discount rate", 0.0, 20.0, p["discount_rate"] * 100, 0.5, format="%.1f%%")
 
@@ -82,8 +81,8 @@ with detail:
     m1.metric("NPV", money(summary["npv"]), delta=money(summary["npv"] - base["npv"]) if summary["npv"] != base["npv"] else None)
     m2.metric("IRR", pct(summary["irr"]))
     m3.metric("Payback", years(summary["payback_years"]))
-    st.caption(f"Year-1 price from the {summary['forecast_as_of']} forecast, fading to the long-term price over "
-               f"{project.FADE_YEARS} years." if summary["forecast_as_of"] else "Fixed price: no forecast used.")
+    st.caption(f"Uses the {summary['forecast_as_of']} forecast in year 1, fading to the long-term price over "
+               f"{project.FADE_YEARS} years." if summary["forecast_as_of"] else "No forecast used: all prices are fixed.")
 
     left, right = st.columns(2)
     left.markdown("**Free cash flow by year ($M)**")
