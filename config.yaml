@@ -8,6 +8,10 @@ regions:
   URANIUM: Uranium (USD/lb)
   HENRY_HUB: Henry Hub natural gas (USD/MMBtu)
 
+# Sources fetched weekly into raw/<source>/ but not yet model features. To use one as a feature, move it into a
+# forecast's `sources`. eia and aeso_pool need EIA_API_KEY / AESO_API_KEY in the environment (.env locally).
+ingest_only: [boc_fx, imf_lithium, eia, aeso_pool]
+
 # One entry per thing to forecast. Each gets its own forecast_<name> and monitor_<name> DAG.
 forecasts:
   commodity_price:
