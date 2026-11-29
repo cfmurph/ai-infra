@@ -107,7 +107,8 @@ with prices:
             line = pd.DataFrame({"Forecast": [row["current_value"], row["forecast_value"]]},
                                 index=pd.to_datetime([row["as_of"], row["horizon_month"]]))
             chart = chart.join(line, how="outer")
-            method = f" Method: {row['method']}." if "method" in row else ""
+            method = {"no_change": " Shown as no change: the model did worse than that over the last "
+                                    f"{FORECAST.holdout_months} months."}.get(row.get("method"), "")
             st.caption(f"{FORECAST.horizon_months}-month forecast made {row['as_of']}: "
                        f"{row['current_value']:,.2f} → {row['forecast_value']:,.2f} by {row['horizon_month']}.{method}")
         st.line_chart(chart)
