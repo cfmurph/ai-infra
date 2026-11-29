@@ -35,24 +35,36 @@ def price_path(spec, years: int, forecasts: dict[str, pd.DataFrame]) -> tuple[np
 
 
 def cash_flows(p: dict, forecasts: dict[str, pd.DataFrame]) -> tuple[pd.DataFrame, str | None]:
-    """One row per year from the first construction year: capex, revenue, opex, tax, free cash flow."""
-    capex = np.asarray(p["capex"], dtype=float)
+    """One row per year from the first construction year: capex, revenue, opex, tax, free cash flow.
+
+    Optional fields (defaults leave the result unchanged): depreciation_years (straight-line capex for tax),
+    decline_rate (yearly output decline), ramp_years (linear ramp to full output), closure_cost (paid in the
+    last operating year) and fx_usdcad (capex, unit_cost and closure_cost are then CAD; prices stay USD).
+    """
+    fx = p.get("fx_usdcad", 1.0)
+    capex = np.asarray(p["capex"], dtype=float) / fx
     years = len(capex) + p["life_years"]
-    operating = np.arange(years) >= len(capex)
+    op_year = np.arange(years) - len(capex)  # 0 in the first operating year, negative while building
+    operating = op_year >= 0
+    output = p["output"] * np.minimum((op_year + 1) / max(p.get("ramp_years", 0), 1), 1) \
+        * (1 - p.get("decline_rate", 0)) ** np.maximum(op_year, 0) * operating
     price, as_of = price_path(p["price"], years, forecasts)
-    unit_cost = np.full(years, float(p["unit_cost"]))
+    unit_cost = np.full(years, p["unit_cost"] / fx)
     if "fuel" in p:
         fuel_price, fuel_as_of = price_path(p["fuel"]["price"], years, forecasts)
         unit_cost += p["fuel"]["per_unit"] * fuel_price
         as_of = as_of or fuel_as_of
-    revenue = p["output"] * price * operating
-    opex = p["output"] * unit_cost * operating
-    # shortcut: tax on operating margin with no depreciation, losses or debt; add those for an investment memo.
-    tax = p["tax_rate"] * np.maximum(revenue - opex, 0)
+    revenue = output * price
+    opex = output * unit_cost
+    dep_years = p.get("depreciation_years", 0)
+    depreciation = capex.sum() / dep_years * (operating & (op_year < dep_years)) if dep_years else np.zeros(years)
+    closure = np.where(op_year == p["life_years"] - 1, p.get("closure_cost", 0) / fx, 0.0)
+    # shortcut: no loss carry-forward or debt, so loss years pay zero tax; add those for an investment memo.
+    tax = p["tax_rate"] * np.maximum(revenue - opex - depreciation, 0)
     capex_by_year = np.pad(capex, (0, years - len(capex)))
     df = pd.DataFrame({"year": np.arange(years), "price": price.round(2), "capex": capex_by_year,
-                       "revenue": revenue, "opex": opex, "tax": tax})
-    df["fcf"] = df["revenue"] - df["opex"] - df["tax"] - df["capex"]
+                       "revenue": revenue, "opex": opex, "tax": tax, "depreciation": depreciation, "closure": closure})
+    df["fcf"] = df["revenue"] - df["opex"] - df["tax"] - df["capex"] - df["closure"]
     return df, as_of
 
 
@@ -82,3 +94,21 @@ def value(name: str, p: dict, forecasts: dict[str, pd.DataFrame]) -> tuple[dict,
                "irr": irr(cf["fcf"]), "payback_years": payback_years(cf["fcf"]),
                "discount_rate": p["discount_rate"], "forecast_as_of": as_of}
     return summary, cf.assign(project=name)
+
+
+def sensitivity(name: str, p: dict, forecasts: dict[str, pd.DataFrame], step: float = 0.2) -> pd.DataFrame:
+    """NPV and IRR with long-term price, capex and discount rate each moved by -step and +step."""
+    rows = []
+    for variable in ("long_term_price", "capex", "discount_rate"):
+        for change in (-step, step):
+            q = dict(p)
+            if variable == "long_term_price":
+                q["price"] = {**p["price"], "long_term": p["price"]["long_term"] * (1 + change)} \
+                    if isinstance(p["price"], dict) else p["price"] * (1 + change)
+            elif variable == "capex":
+                q["capex"] = [c * (1 + change) for c in p["capex"]]
+            else:
+                q["discount_rate"] = p["discount_rate"] * (1 + change)
+            s, _ = value(name, q, forecasts)
+            rows.append({"project": name, "variable": variable, "change": change, "npv": s["npv"], "irr": s["irr"]})
+    return pd.DataFrame(rows)
