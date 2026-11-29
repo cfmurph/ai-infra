@@ -32,10 +32,11 @@ class Forecast:
 class Config:
     regions: dict[str, str]  # series name -> display name
     forecasts: dict[str, Forecast]
+    ingest_only: tuple[str, ...] = ()  # fetched and stored, not yet used by any forecast
 
     @property
     def sources(self) -> list[str]:
-        return sorted({s for f in self.forecasts.values() for s in f.sources})
+        return sorted({s for f in self.forecasts.values() for s in f.sources} | set(self.ingest_only))
 
 
 def load(path: str | Path | None = None) -> Config:
@@ -48,4 +49,4 @@ def load(path: str | Path | None = None) -> Config:
         )
         for name, f in raw["forecasts"].items()
     }
-    return Config(regions=raw["regions"], forecasts=forecasts)
+    return Config(regions=raw["regions"], forecasts=forecasts, ingest_only=tuple(raw.get("ingest_only", [])))

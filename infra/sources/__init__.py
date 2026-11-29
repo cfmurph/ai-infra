@@ -8,6 +8,6 @@
 
 Every numeric column then becomes a model feature (level + 3-month change) automatically.
 """
-from infra.sources import boc_rates, fred_commodities
+from infra.sources import aeso_pool, boc_fx, boc_rates, eia, fred_commodities, imf_lithium
 
-SOURCES = {m.NAME: m for m in (fred_commodities, boc_rates)}
+SOURCES = {m.NAME: m for m in (fred_commodities, boc_rates, boc_fx, imf_lithium, eia, aeso_pool)}
