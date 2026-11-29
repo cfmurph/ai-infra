@@ -40,4 +40,58 @@ def test_value_projects_writes_every_project(cfg):
     out = pipeline.value_projects(cfg, today=pd.Timestamp("2026-11-29"))
     assert set(out["project"]) == set(project.load())
     assert out.set_index("project").loc["copper_mine", "forecast_as_of"] == "2026-09"
-    assert storage.list_files("valuations") == storage.list_files("cash_flows") == ["as_of=2026-11.parquet"]
+    assert storage.list_files("valuations") == storage.list_files("cash_flows") == storage.list_files("sensitivity") \
+        == ["as_of=2026-11.parquet"]
+
+
+BASE = {"segment": "power", "capex": [100], "life_years": 3, "output": 10, "price": 20, "unit_cost": 10,
+        "tax_rate": 0.5, "discount_rate": 0.1}
+
+
+def fcf(**fields):
+    return project.cash_flows({**BASE, **fields}, {})[0]["fcf"].tolist()
+
+
+def test_optional_fields_default_to_todays_result():
+    assert fcf() == [-100, 50, 50, 50]  # margin 100/yr, half taxed
+    assert fcf(depreciation_years=0, decline_rate=0, ramp_years=0, closure_cost=0, fx_usdcad=1.0) == fcf()
+
+
+def test_depreciation_shields_tax():
+    # 100 capex over 2 years = 50/yr: taxable 100 - 50 = 50, tax 25, then full tax in year 3
+    assert fcf(depreciation_years=2) == [-100, 75, 75, 50]
+
+
+def test_decline_rate_shrinks_output_each_year():
+    # output 10, 9, 8.1 -> margin 100, 90, 81, half taxed
+    assert fcf(decline_rate=0.1) == pytest.approx([-100, 50, 45, 40.5])
+
+
+def test_ramp_years_reach_full_output_linearly():
+    # output 5, 10, 10
+    assert fcf(ramp_years=2) == [-100, 25, 50, 50]
+
+
+def test_closure_cost_paid_in_last_operating_year():
+    assert fcf(closure_cost=30) == [-100, 50, 50, 20]
+
+
+def test_fx_converts_cad_costs_to_usd():
+    # capex 125 CAD = 100 USD, unit cost 12.5 CAD = 10 USD; price stays USD
+    assert fcf(capex=[125], unit_cost=12.5, fx_usdcad=1.25) == fcf()
+
+
+def test_helium_irr_falls_with_a_decline_rate():
+    p = {k: v for k, v in project.load()["helium_plant"].items() if k != "decline_rate"}
+    base = project.value("h", p, {})[0]["irr"]
+    assert project.value("h", {**p, "decline_rate": 0.1}, {})[0]["irr"] < base
+
+
+def test_sensitivity_moves_each_variable_both_ways():
+    s = project.sensitivity("x", BASE, {}).set_index(["variable", "change"])
+    assert len(s) == 6
+    base_npv = project.value("x", BASE, {})[0]["npv"]
+    assert s.loc[("long_term_price", 0.2), "npv"] > base_npv > s.loc[("long_term_price", -0.2), "npv"]
+    assert s.loc[("capex", -0.2), "npv"] > base_npv > s.loc[("capex", 0.2), "npv"]
+    assert s.loc[("discount_rate", -0.2), "npv"] > base_npv > s.loc[("discount_rate", 0.2), "npv"]
+    assert s.loc[("capex", 0.2), "npv"] == pytest.approx(base_npv - 20)  # capex paid in year 0, undiscounted
