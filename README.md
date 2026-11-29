@@ -2,7 +2,7 @@
 
 Forecasts monthly commodity prices **3 months ahead** (copper, nickel, aluminum, uranium, Henry Hub gas) and values
 AI-infrastructure projects (power, critical minerals, semiconductor gases) on those prices. Built from the
-infra forecaster in `mlops-project`; the forecasting pipeline is unchanged apart from its sources.
+housing forecaster in `mlops-project`; the forecasting pipeline is unchanged apart from its sources.
 
 ```
 config.yaml ── series, sources, forecasts, monitoring thresholds       projects.yaml ── project assumptions
@@ -14,6 +14,7 @@ forecast_<name> ── has_new_month ▶ train_evaluate_promote ▶ publish_fore
 monitor_<name> ── score past forecasts against actual prices        value_projects ── NPV, IRR, payback per project
      │
 FastAPI :8000 ── GET /forecast/{series}?target=<name>   GET /project/{name}
+Website :8501 ── valuations with live sliders, price charts, sources (Streamlit)
 ```
 
 - **Data:** [FRED](https://fred.stlouisfed.org/) (IMF primary commodity prices, EIA Henry Hub; no API key) and the
@@ -59,6 +60,9 @@ curl localhost:8000/regions
 curl localhost:8000/forecast/copper
 curl localhost:8000/project/copper_mine
 ```
+Website: http://localhost:8501 (overview, a project page whose sliders re-value live, prices and forecasts, sources).
+In prod it listens on the VM's localhost only, like the Airflow UI: `ssh -L 8501:localhost:8501 <user>@<vm>`.
+
 Stop: `docker compose down` (add `-v` to also delete Airflow's database).
 
 ## Environments
@@ -158,6 +162,7 @@ To point the venv at the Docker datastore instead:
     `monitoring.py`, `project.py` (cash flows, NPV, IRR), `pipeline.py` (the steps the DAGs call), `storage.py`, `config.py`, `assets.py`
 - `dags/`: `ingest.py`, `forecast.py`, `monitor.py`, `valuation.py` (thin; forecast and monitor DAGs are generated from config)
 - `src/app.py`: forecast and valuation API
+- `web/app.py`: website (Streamlit; same image as the API)
 - `docker-compose.yaml`: Airflow 3.4 (LocalExecutor) + datastore (SeaweedFS, MLflow Postgres) + API
 - `docker-compose.prod.yaml`, `envs/prod.env.example`: prod overlay and its settings template
 - `deploy/`: `bootstrap-vm.sh` (one-time VM setup), `deploy.sh` (run on the VM by CI)
