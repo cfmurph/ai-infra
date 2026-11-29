@@ -92,6 +92,10 @@ with detail:
     table = cf.drop(columns="project").set_index("year")
     money_cols = ["capex", "revenue", "opex", "tax", "fcf"]
     st.dataframe((table[money_cols] / 1e6).round(1).join(table["price"]).rename(columns=lambda c: f"{c} ($M)" if c in money_cols else c))
+    sensitivity, _ = latest("sensitivity")
+    if sensitivity is not None:
+        st.markdown("**NPV and IRR with each input 20% lower or higher** (last pipeline run, projects.yaml values)")
+        st.dataframe(sensitivity[sensitivity["project"] == name].drop(columns="project"), hide_index=True)
 
 with prices:
     history = read("raw", FORECAST.target_source, "latest.parquet")

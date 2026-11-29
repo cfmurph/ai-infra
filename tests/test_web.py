@@ -34,6 +34,7 @@ def test_shows_valuations_prices_and_reacts_to_sliders(app, cfg, prices):
     labels = [m.label for m in app.metric]
     assert labels.count("NPV") == len(project.load()) + 1  # one card per project, plus the project tab
     project_npv = app.metric[-3].value
+    assert any("variable" in d.value.columns for d in app.dataframe)  # sensitivity table on the project tab
 
     app.slider[1].set_value(-30).run()  # capex -30%
     assert not app.exception
