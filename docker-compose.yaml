@@ -41,6 +41,7 @@ x-airflow-common:
     EIA_API_KEY: ${EIA_API_KEY:-}
     AESO_API_KEY: ${AESO_API_KEY:-}
     ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+    HEARTBEAT_URL: ${HEARTBEAT_URL:-}
   volumes:
     - ./dags:/opt/airflow/dags
     - ./infra:/opt/airflow/infra

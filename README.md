@@ -66,6 +66,11 @@ In prod it listens on the VM's localhost only, like the Airflow UI: `ssh -L 8501
 
 Stop: `docker compose down` (add `-v` to also delete Airflow's database).
 
+**Airflow behaviour:** tasks retry twice with growing delays (except the drift check, which alerts at once) and time
+out after an hour. To retrain without new data, trigger `forecast_commodity_price` with `{"force": true}` (Trigger →
+advanced, or `airflow dags trigger forecast_commodity_price -c '{"force": true}'`). `value_projects` runs one mapped
+task per project in `projects.yaml`, so a new project needs no DAG change.
+
 ## Environments
 | | Dev | Prod |
 |---|---|---|
@@ -75,7 +80,7 @@ Stop: `docker compose down` (add `-v` to also delete Airflow's database).
 | Secrets | Dev defaults in `docker-compose.yaml` | GitHub Environment secret `PROD_ENV_FILE`, written to the VM at deploy time |
 | Airflow UI | http://localhost:8080 | VM's localhost only: `ssh -L 8080:localhost:8080 <user>@<vm>`, then http://localhost:8080 |
 | Website and API | http://localhost:8501, http://localhost:8000 | Your Cloudflare hostnames, behind a Cloudflare Access login; no open ports on the VM |
-| Alerts | Airflow UI | Every failed task posts to `ALERT_WEBHOOK_URL` (Slack or Google Chat) |
+| Alerts | Airflow UI | Every failed task (after 2 retries) posts to `ALERT_WEBHOOK_URL` (Slack or Google Chat); each successful weekly ingest pings `HEARTBEAT_URL`, so an outside monitor alerts if Airflow stops |
 
 `/health`, the Airflow UI title ("Infra (dev)" / "Infra (prod)") and MLflow run tags show which environment you're in.
 Prod = `docker-compose.yaml` + `docker-compose.prod.yaml` + `envs/prod.env`.
@@ -97,7 +102,8 @@ Prod = `docker-compose.yaml` + `docker-compose.prod.yaml` + `envs/prod.env`.
 4. **Public access:** Cloudflare Zero Trust → Networks → Tunnels → create a tunnel, copy its token into
    `CLOUDFLARE_TUNNEL_TOKEN`, and add public hostnames: the website → `http://web:8501`, the API → `http://api:8000`.
    Then Access → Applications → add both hostnames with a policy allowing only your team's emails.
-5. **Alerts:** create a Slack (or Google Chat) incoming webhook and put its URL in `ALERT_WEBHOOK_URL`.
+5. **Alerts:** create a Slack (or Google Chat) incoming webhook and put its URL in `ALERT_WEBHOOK_URL`. Create a free
+   dead-man's-switch check (e.g. healthchecks.io; period 7 days, grace 1 day) and put its ping URL in `HEARTBEAT_URL`.
 6. **Settings:** copy `envs/prod.env.example`, fill it in (generate the Airflow secrets as the comments show).
 7. **GitHub** → Settings → Environments → `production` → add secrets: `PROD_HOST` (VM IP), `PROD_USER` (e.g. `ubuntu`),
    `PROD_SSH_KEY` (contents of `prod_deploy`), `PROD_ENV_FILE` (the whole filled-in file). Then delete the local copies.

@@ -82,15 +82,25 @@ def monitor(fc: Forecast) -> pd.DataFrame:
     return report
 
 
-def value_projects(cfg: Config, today: pd.Timestamp | None = None) -> pd.DataFrame:
-    """Value every project in projects.yaml on the latest published forecasts; keep every month's valuations."""
+def value_project(cfg: Config, name: str) -> dict:
+    """One project's valuation on the latest published forecasts, as JSON-safe records (passed between Airflow tasks)."""
     forecasts = project.latest_forecasts(cfg.forecasts)
-    projects = project.load()
-    results = [project.value(name, p, forecasts) for name, p in projects.items()]
-    summary =pd.DataFrame([s for s, _ in results])
+    p = project.load()[name]
+    summary, cf = project.value(name, p, forecasts)
+    records = lambda df: df.astype(object).where(df.notna(), None).to_dict("records")  # NaN is not valid JSON
+    return {"summary": summary, "cash_flows": records(cf), "sensitivity": records(project.sensitivity(name, p, forecasts))}
+
+
+def save_valuations(results: list[dict], today: pd.Timestamp | None = None) -> pd.DataFrame:
+    """Write every project's valuation, cash flows and sensitivity; keep every month's files."""
+    summary = pd.DataFrame([r["summary"] for r in results])
     as_of = f"as_of={(today or pd.Timestamp.today()):%Y-%m}.parquet"
     storage.write(summary, "valuations", as_of)
-    storage.write(pd.concat([cf for _, cf in results]), "cash_flows", as_of)
-    storage.write(pd.concat([project.sensitivity(name, p, forecasts) for name, p in projects.items()]),
-                  "sensitivity", as_of)
+    storage.write(pd.DataFrame([row for r in results for row in r["cash_flows"]]), "cash_flows", as_of)
+    storage.write(pd.DataFrame([row for r in results for row in r["sensitivity"]]), "sensitivity", as_of)
     return summary
+
+
+def value_projects(cfg: Config, today: pd.Timestamp | None = None) -> pd.DataFrame:
+    """Value every project in projects.yaml (the same steps the value_projects DAG runs, in one process)."""
+    return save_valuations([value_project(cfg, name) for name in project.load()], today)
