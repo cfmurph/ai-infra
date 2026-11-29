@@ -69,12 +69,13 @@ Stop: `docker compose down` (add `-v` to also delete Airflow's database).
 ## Environments
 | | Dev | Prod |
 |---|---|---|
-| Where | Your laptop: `docker compose up -d` | Oracle Cloud Always Free ARM VM, deployed by GitHub Actions |
+| Where | Your laptop: `docker compose up -d` | ARM VM (Oracle Always Free or Hetzner CAX21), deployed by GitHub Actions |
 | Code | Bind-mounted `dags/`, `infra/`, `config.yaml`: edits apply live | Baked into images tagged with the git SHA (exactly what CI tested) |
 | Datastore | Local SeaweedFS + Postgres containers | Cloudflare R2 + Neon Postgres |
 | Secrets | Dev defaults in `docker-compose.yaml` | GitHub Environment secret `PROD_ENV_FILE`, written to the VM at deploy time |
 | Airflow UI | http://localhost:8080 | VM's localhost only: `ssh -L 8080:localhost:8080 <user>@<vm>`, then http://localhost:8080 |
-| Forecast API | http://localhost:8000 | `http://<vm>:8000` |
+| Website and API | http://localhost:8501, http://localhost:8000 | Your Cloudflare hostnames, behind a Cloudflare Access login; no open ports on the VM |
+| Alerts | Airflow UI | Every failed task posts to `ALERT_WEBHOOK_URL` (Slack or Google Chat) |
 
 `/health`, the Airflow UI title ("Infra (dev)" / "Infra (prod)") and MLflow run tags show which environment you're in.
 Prod = `docker-compose.yaml` + `docker-compose.prod.yaml` + `envs/prod.env`.
@@ -87,15 +88,21 @@ Prod = `docker-compose.yaml` + `docker-compose.prod.yaml` + `envs/prod.env`.
 4. **Roll back:** Actions → CI/CD → **Run workflow**, with `image_tag` set to an earlier commit SHA (same approval).
 
 **One-time prod setup**
-1. **VM:** Oracle Cloud → create an Always Free *Ampere A1* instance (Ubuntu, e.g. 2 OCPU / 12 GB). Free ARM capacity is
-   sometimes "out of capacity" in a region; retry later or pick another availability domain. In the VCN security list,
-   allow TCP 8000. Copy `deploy/bootstrap-vm.sh` to the VM and run it once.
+1. **VM:** an Ubuntu ARM VM: Oracle Cloud Always Free *Ampere A1* (if the housing project leaves room) or Hetzner
+   CAX21. Open no ports besides SSH. Copy `deploy/bootstrap-vm.sh` to the VM and run it once.
 2. **Deploy key:** `ssh-keygen -t ed25519 -f prod_deploy -N ""`, append `prod_deploy.pub` to the VM's `~/.ssh/authorized_keys`.
 3. **Datastore:** create an R2 bucket (e.g. `infra-prod`) with an API token (Object Read & Write), and a Neon project.
-4. **Settings:** copy `envs/prod.env.example`, fill it in (generate the Airflow secrets as the comments show).
-5. **GitHub** → Settings → Environments → `production` → add secrets: `PROD_HOST` (VM IP), `PROD_USER` (e.g. `ubuntu`),
+   Raw and results files are written once per date and never overwritten; only `latest.parquet` and `state/` are.
+   Neon's point-in-time restore covers MLflow (check the window on your plan).
+4. **Public access:** Cloudflare Zero Trust → Networks → Tunnels → create a tunnel, copy its token into
+   `CLOUDFLARE_TUNNEL_TOKEN`, and add public hostnames: the website → `http://web:8501`, the API → `http://api:8000`.
+   Then Access → Applications → add both hostnames with a policy allowing only your team's emails.
+5. **Alerts:** create a Slack (or Google Chat) incoming webhook and put its URL in `ALERT_WEBHOOK_URL`.
+6. **Settings:** copy `envs/prod.env.example`, fill it in (generate the Airflow secrets as the comments show).
+7. **GitHub** → Settings → Environments → `production` → add secrets: `PROD_HOST` (VM IP), `PROD_USER` (e.g. `ubuntu`),
    `PROD_SSH_KEY` (contents of `prod_deploy`), `PROD_ENV_FILE` (the whole filled-in file). Then delete the local copies.
-6. Run a deploy (merge to `main`, or **Run workflow**), approve it, then in the prod Airflow UI unpause
+8. GitHub → Settings → Secrets and variables → Actions → Variables: set `DEPLOY_ENABLED` to `true` (deploys are
+   skipped until then). Run a deploy (merge to `main`, or **Run workflow**), approve it, then in the prod Airflow UI unpause
    `forecast_commodity_price`, `monitor_commodity_price`, `value_projects`, then `ingest`.
 
 ## Datastore

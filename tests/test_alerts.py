@@ -1,0 +1,17 @@
+from types import SimpleNamespace
+
+from infra import alerts
+
+
+def test_failure_posts_to_webhook_only_when_configured(monkeypatch):
+    posts = []
+    monkeypatch.setattr("requests.post", lambda url, json, timeout: posts.append((url, json["text"])))
+    context = {"ti": SimpleNamespace(dag_id="ingest", task_id="fetch_eia"), "exception": KeyError("EIA_API_KEY")}
+
+    alerts.notify_failure(context)
+    assert posts == []  # no webhook in dev
+
+    monkeypatch.setenv("ALERT_WEBHOOK_URL", "https://hooks.example/x")
+    monkeypatch.setenv("INFRA_ENV", "prod")
+    alerts.notify_failure(context)
+    assert posts == [("https://hooks.example/x", "Airflow (prod): ingest.fetch_eia failed: 'EIA_API_KEY'")]

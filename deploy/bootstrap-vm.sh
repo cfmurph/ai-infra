@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-time setup of the PROD VM (Ubuntu 22.04/24.04, e.g. Oracle Cloud Always Free ARM).
+# One-time setup of the PROD VM (Ubuntu 22.04/24.04 on ARM: Oracle Cloud Always Free or Hetzner CAX21).
 # Run on the VM as the deploy user:  bash bootstrap-vm.sh
 set -euo pipefail
 
@@ -13,13 +13,10 @@ sudo chown -R "$USER" /opt/infra
 # Airflow runs as uid 50000 inside the containers and writes logs/config here.
 sudo chown -R 50000:0 /opt/infra/logs /opt/infra/config
 
-# Host firewall: SSH and the public forecast API. Airflow's UI stays on localhost (use an SSH tunnel).
-# Oracle images ship iptables rules; also allow 8000 in the VCN security list in the Oracle console.
+# Host firewall: SSH only. The website and API go out through the Cloudflare Tunnel; every container port is bound
+# to localhost. Oracle images already allow only SSH in iptables.
 if command -v ufw >/dev/null; then
-  sudo ufw allow 22/tcp && sudo ufw allow 8000/tcp && sudo ufw --force enable
-else
-  sudo iptables -I INPUT -p tcp --dport 8000 -j ACCEPT
-  sudo sh -c 'command -v netfilter-persistent >/dev/null && netfilter-persistent save || true'
+  sudo ufw allow 22/tcp && sudo ufw --force enable
 fi
 
 echo "Done. Log out and back in so the docker group applies, then run a deploy from GitHub Actions."

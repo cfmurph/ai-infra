@@ -34,3 +34,9 @@ def test_every_task_runs_its_pipeline_step(bag, monkeypatch):
         for task in dag.tasks:
             task.python_callable()
     assert sorted(set(calls)) == ["has_new_month", "ingest", "monitor", "publish", "train", "value_projects"]
+
+
+def test_every_task_alerts_on_failure(bag):
+    from infra import alerts
+    assert all(t.on_failure_callback in (alerts.notify_failure, [alerts.notify_failure])
+               for d in bag.dags.values() for t in d.tasks)
