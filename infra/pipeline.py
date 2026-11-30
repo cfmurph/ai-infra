@@ -85,6 +85,16 @@ def monitor(fc: Forecast) -> pd.DataFrame:
     return report
 
 
+def _as_of(today: pd.Timestamp | None) -> str:
+    return f"as_of={(today or pd.Timestamp.today()):%Y-%m}.parquet"
+
+
+def _require(results: list, what: str) -> None:
+    """Refuse to replace a month's results with nothing (every upstream task failed)."""
+    if not results:
+        raise ValueError(f"no {what} to save: every upstream task failed; the previous files are kept")
+
+
 def value_project(cfg: Config, name: str) -> dict:
     """One project's valuation on the latest published forecasts, as JSON-safe records (passed between Airflow tasks)."""
     forecasts = project.latest_forecasts(cfg.forecasts)
@@ -96,8 +106,9 @@ def value_project(cfg: Config, name: str) -> dict:
 
 def save_valuations(results: list[dict], today: pd.Timestamp | None = None) -> pd.DataFrame:
     """Write every project's valuation, cash flows and sensitivity; keep every month's files."""
+    _require(results, "valuations")
     summary = pd.DataFrame([r["summary"] for r in results])
-    as_of = f"as_of={(today or pd.Timestamp.today()):%Y-%m}.parquet"
+    as_of = _as_of(today)
     storage.write(summary, "valuations", as_of)
     storage.write(pd.DataFrame([row for r in results for row in r["cash_flows"]]), "cash_flows", as_of)
     storage.write(pd.DataFrame([row for r in results for row in r["sensitivity"]]), "sensitivity", as_of)
@@ -109,8 +120,6 @@ def value_projects(cfg: Config, today: pd.Timestamp | None = None) -> pd.DataFra
     return save_valuations([value_project(cfg, name) for name in project.load()], today)
 
 
-def _as_of(today: pd.Timestamp | None) -> str:
-    return f"as_of={(today or pd.Timestamp.today()):%Y-%m}.parquet"
 
 
 # --- scenarios: each project valued under each price deck in projects.yaml `scenarios:` ----------------------
@@ -122,6 +131,7 @@ def scenario_value(cfg: Config, name: str, scenario: str) -> dict:
 
 
 def save_scenarios(rows: list[dict], today: pd.Timestamp | None = None) -> pd.DataFrame:
+    _require(rows, "scenarios")
     df = pd.DataFrame(rows)
     storage.write(df, "scenarios", _as_of(today))
     return df
@@ -139,6 +149,7 @@ def simulate_batch(cfg: Config, name: str, batch: int) -> dict:
 
 def save_monte_carlo(batches: list[dict], today: pd.Timestamp | None = None) -> pd.DataFrame:
     """P10/P50/P90 NPV and the chance of losing money, per project."""
+    _require(batches, "Monte Carlo batches")
     df = pd.DataFrame([{"project": b["project"], "npv": v} for b in batches for v in b["npvs"]])
     out = df.groupby("project")["npv"].agg(
         p10=lambda x: x.quantile(0.1), p50="median", p90=lambda x: x.quantile(0.9),

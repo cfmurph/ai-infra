@@ -81,3 +81,9 @@ def test_monthly_report_saves_markdown(cfg):
     text = pipeline.monthly_report(today=pd.Timestamp("2026-11-29"))
     assert "## Valuations (as of 2026-11)" in text and "copper_mine" in text and "Scenarios" not in text
     assert storage.list_files("reports") == ["2026-11.md"]
+
+
+@pytest.mark.parametrize("save", [pipeline.save_valuations, pipeline.save_scenarios, pipeline.save_monte_carlo])
+def test_saving_nothing_keeps_the_previous_files(save):
+    with pytest.raises(ValueError, match="previous files are kept"):
+        save([])
