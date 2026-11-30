@@ -2,7 +2,8 @@
 # placeholders with project-specific numbers before relying on a result. Sources are listed in README "Data sources".
 # A price is a number, or {forecast: <forecast>/<region>, long_term: <price>}: the latest published forecast,
 # fading to long_term over infra.project.FADE_YEARS years.
-# Optional per project (defaults change nothing): depreciation_years, decline_rate, ramp_years, closure_cost,
+# Optional per project (defaults change nothing): depreciation_years, decline_rate, ramp_years, closure_cost, price_sd
+# (replaces monte_carlo price_sd for the selling price; 0 for a fixed contract price),
 # fx_usdcad (set it only when capex, unit_cost and closure_cost are quoted in CAD; prices and fuel stay USD; a number,
 # or `latest` for the newest Bank of Canada monthly rate from the boc_fx source).
 # See infra.project.cash_flows.
@@ -15,6 +16,7 @@ projects:
     depreciation_years: 25             # straight-line over the plant's life for tax [placeholder]
     output: 3_500_000                  # MWh/yr: 450 MW at ~90% capacity factor [placeholder]
     price: 85                          # USD/MWh fixed PPA with a data center [placeholder]
+    price_sd: 0                        # the PPA price is fixed, so Monte Carlo moves only fuel and capex
     unit_cost: 6                       # USD/MWh non-fuel O&M [placeholder]
     fuel:
       per_unit: 7.0                    # MMBtu per MWh heat rate [placeholder]
@@ -73,9 +75,9 @@ scenarios:
   base: {}
   high: {price: 1.2, fuel: 0.8}
 
-# Monte Carlo DAG: each run scales the selling price and capex by lognormal draws (median 1). [placeholder] spreads.
+# Monte Carlo DAG: each run scales the selling price, fuel price and capex by lognormal draws (median 1). [placeholder] spreads.
 monte_carlo:
   runs: 2000
   batches: 4       # parallel mapped tasks per project
-  price_sd: 0.25   # ~ +/-25% one-sigma on the price
+  price_sd: 0.25   # ~ +/-25% one-sigma on the selling and fuel prices
   capex_sd: 0.15

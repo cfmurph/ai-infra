@@ -137,7 +137,7 @@ def save_scenarios(rows: list[dict], today: pd.Timestamp | None = None) -> pd.Da
     return df
 
 
-# --- Monte Carlo: NPV ranges from random price and capex draws, in batches per project -------------------------
+# --- Monte Carlo: NPV ranges from random price, fuel and capex draws, in batches per project -------------------
 
 def simulate_batch(cfg: Config, name: str, batch: int) -> dict:
     mc = project.settings("monte_carlo")
