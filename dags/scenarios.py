@@ -34,10 +34,10 @@ def scenarios():
         get_current_context()["label"] = f"{name} / {scenario}"
         return pipeline.scenario_value(CFG, name, scenario)
 
-    @task
+    @task(trigger_rule="all_done")  # one failed project must not block saving the others (it still alerts)
     def save(rows: list[dict]) -> int:
         from infra import pipeline
-        return len(pipeline.save_scenarios(list(rows)))
+        return len(pipeline.save_scenarios([r for r in rows if r]))
 
     save(value.expand(name=list_projects(), scenario=list_scenarios()))
 
