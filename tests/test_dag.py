@@ -27,6 +27,8 @@ def test_dags_load_and_are_wired_by_assets(cfg, bag):
     assert bag.dags["value_projects"].get_task("value").is_mapped
     for dag_id, task_id in [("scenarios", "value"), ("monte_carlo", "simulate"), ("backtest_commodity_price", "evaluate")]:
         assert bag.dags[dag_id].get_task(task_id).is_mapped
+    for dag_id in ("value_projects", "scenarios", "monte_carlo"):  # one failed project mustn't block the save
+        assert bag.dags[dag_id].get_task("save").trigger_rule == "all_done"
 
 
 def test_reliability_defaults(bag):

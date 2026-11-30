@@ -1,7 +1,8 @@
 """Re-value every project in projects.yaml whenever any forecast publishes new prices.
 
 Dynamic task mapping: one `value` task per project, listed from projects.yaml at run time, so adding a project
-needs no DAG change and one failing project doesn't hide the others. `save` writes them all together.
+needs no DAG change. `save` writes every project that succeeded, so one failing project (which alerts) doesn't hide
+the others.
 """
 from datetime import datetime
 
@@ -30,10 +31,10 @@ def value_projects():
         get_current_context()["project_name"] = name
         return pipeline.value_project(CFG, name)
 
-    @task
+    @task(trigger_rule="all_done")  # one failed project must not block saving the others (it still alerts)
     def save(results: list[dict]) -> int:
         from infra import pipeline
-        return len(pipeline.save_valuations(list(results)))
+        return len(pipeline.save_valuations([r for r in results if r]))
 
     save(value.expand(name=list_projects()))
 
