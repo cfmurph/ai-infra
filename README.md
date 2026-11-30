@@ -178,6 +178,10 @@ uv pip install -p .venv -r requirements.txt \
 .venv/bin/pytest
 .venv/bin/coverage run -m pytest && .venv/bin/coverage report   # CI fails below 90%, in total or for any file
 ```
+Notebooks (exploration only; nothing in Airflow, the API or the images uses them): `uv pip install -p .venv marimo`
+(local only, not in `requirements.txt`), then `PYTHONPATH=. .venv/bin/marimo edit notebooks/volatility.py`.
+`volatility.py` measures how much each price series moves, to set `monte_carlo: price_sd` in `projects.yaml`.
+
 Tests and the venv default to a local `data/` folder and SQLite, so they need no Docker.
 To point the venv at the Docker datastore instead:
 `DATA_URI=s3://infra AWS_ENDPOINT_URL=http://localhost:8333 AWS_ACCESS_KEY_ID=infra AWS_SECRET_ACCESS_KEY=infra-secret MLFLOW_S3_ENDPOINT_URL=http://localhost:8333 MLFLOW_TRACKING_URI=postgresql+psycopg://mlflow:mlflow@localhost:5433/mlflow`
@@ -188,6 +192,7 @@ To point the venv at the Docker datastore instead:
   - `sources/`: one module per data source; `features.py`, `model.py` (candidates, gate, registry),
     `monitoring.py`, `project.py` (cash flows, NPV, IRR), `pipeline.py` (the steps the DAGs call), `storage.py`, `config.py`, `assets.py`
 - `dags/`: `ingest.py`, `forecast.py`, `monitor.py`, `valuation.py` (thin; forecast and monitor DAGs are generated from config)
+- `notebooks/`: marimo notebooks for analysis (plain `.py` files)
 - `src/app.py`: forecast and valuation API
 - `web/app.py`: website (Streamlit; same image as the API)
 - `docker-compose.yaml`: Airflow 3.4 (LocalExecutor) + datastore (SeaweedFS, MLflow Postgres) + API
