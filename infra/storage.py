@@ -49,6 +49,10 @@ def read(*parts: str) -> pd.DataFrame:
     return pd.read_parquet(uri(*parts))
 
 
+def records(df: pd.DataFrame) -> list[dict]:
+    return df.astype(object).where(df.notna(), None).to_dict("records")  # NaN is not valid JSON
+
+
 def write_json(obj, *parts: str) -> None:
     write_text(json.dumps(obj, indent=2), *parts)
 
