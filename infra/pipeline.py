@@ -100,8 +100,8 @@ def value_project(cfg: Config, name: str) -> dict:
     forecasts = project.latest_forecasts(cfg.forecasts)
     p = project.load()[name]
     summary, cf = project.value(name, p, forecasts)
-    records = lambda df: df.astype(object).where(df.notna(), None).to_dict("records")  # NaN is not valid JSON
-    return {"summary": summary, "cash_flows": records(cf), "sensitivity": records(project.sensitivity(name, p, forecasts))}
+    return {"summary": summary, "cash_flows": storage.records(cf),
+            "sensitivity": storage.records(project.sensitivity(name, p, forecasts))}
 
 
 def save_valuations(results: list[dict], today: pd.Timestamp | None = None) -> pd.DataFrame:

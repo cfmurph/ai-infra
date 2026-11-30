@@ -41,10 +41,6 @@ def forecast(region: str, target: str = "commodity_price"):
     }
 
 
-def _records(df):
-    return df.astype(object).where(df.notna(), None).to_dict("records")  # NaN is not valid JSON
-
-
 @app.get("/project/{name}")
 def project(name: str):
     files = storage.list_files("valuations")
@@ -55,5 +51,5 @@ def project(name: str):
     if rows.empty:
         raise HTTPException(404, f"Unknown project {name!r}; options: {sorted(summary['project'])}")
     cf = storage.read("cash_flows", files[-1])
-    return {**_records(rows)[0], "as_of": files[-1].removeprefix("as_of=").removesuffix(".parquet"),
-            "cash_flows": _records(cf[cf["project"] == name].drop(columns="project"))}
+    return {**storage.records(rows)[0], "as_of": files[-1].removeprefix("as_of=").removesuffix(".parquet"),
+            "cash_flows": storage.records(cf[cf["project"] == name].drop(columns="project"))}

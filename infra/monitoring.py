@@ -21,7 +21,8 @@ def score(history: pd.DataFrame, actuals: pd.DataFrame) -> pd.DataFrame:
 
 
 def check(report: pd.DataFrame, max_error_ratio: float) -> None:
-    """Raise when any forecast month's live error is much worse than its model's holdout error."""
+    """Raise when the newest scored forecast month's live error is much worse than its model's holdout error."""
+    report = report[report["as_of"] == report["as_of"].max()]  # an old miss must not keep alerting forever
     bad = report[report["live_mae"] > max_error_ratio * report["holdout_mae"]]
     if not bad.empty:
         raise ValueError(f"forecast error drifted above {max_error_ratio}x holdout error:\n{bad.to_string(index=False)}")
