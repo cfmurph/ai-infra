@@ -48,6 +48,7 @@ def test_shows_valuations_prices_and_reacts_to_sliders(app, cfg, prices):
     assert any("2026-09 forecast" in c.value for c in app.caption)
     app.selectbox[1].set_value("COPPER").run()
     assert any("model did worse" in c.value for c in app.caption)
+    assert any("typical 3-month move" in c.value and "±" in c.value for c in app.caption)
     assert any("NPV range from" in m.value for m in app.markdown)
     assert any("Walk-forward backtest" in m.value for m in app.markdown)
     app.selectbox[1].set_value("NICKEL").run()  # price history but no published forecast

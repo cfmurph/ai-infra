@@ -1,6 +1,8 @@
 """Website for the forecasts and project valuations. Run: streamlit run web/app.py (with PYTHONPATH=.)"""
 from pathlib import Path
 
+import altair as alt
+import numpy as np
 import pandas as pd
 import streamlit as st
 
@@ -109,18 +111,31 @@ with prices:
         st.info("No price data yet: run the ingest pipeline.")
     else:
         region = st.selectbox("Series", list(CFG.regions), format_func=CFG.regions.get)
-        h = history[(history["region"] == region) & (history["date"] >= pd.Timestamp.today() - pd.DateOffset(years=10))]
-        chart = h.set_index("date")[[FORECAST.target_column]].rename(columns={FORECAST.target_column: "Actual"})
+        h = (history[(history["region"] == region) & (history["date"] >= pd.Timestamp.today() - pd.DateOffset(years=5))]
+             .rename(columns={FORECAST.target_column: "price"})[["date", "price"]])
+        # Typical size of a horizon-length move over these 5 years: shown as a band so a small forecast reads as small.
+        move = float(np.log(h["price"]).diff(FORECAST.horizon_months).abs().mean())
+        y = alt.Y("price:Q", title=CFG.regions[region], scale=alt.Scale(zero=False))
+        x = alt.X("date:T", title=None)
+        layers = [alt.Chart(h).mark_line().encode(x=x, y=y, tooltip=[alt.Tooltip("date:T", format="%b %Y"), "price:Q"])]
         if published is not None and region in set(published["region"]):
             row = published[published["region"] == region].iloc[0]
-            line = pd.DataFrame({"Forecast": [row["current_value"], row["forecast_value"]]},
-                                index=pd.to_datetime([row["as_of"], row["horizon_month"]]))
-            chart = chart.join(line, how="outer")
+            fc = pd.DataFrame({"date": pd.to_datetime([row["as_of"], row["horizon_month"]]),
+                               "price": [row["current_value"], row["forecast_value"]],
+                               "low": [row["current_value"], row["forecast_value"] * np.exp(-move)],
+                               "high": [row["current_value"], row["forecast_value"] * np.exp(move)]})
+            layers += [alt.Chart(fc).mark_area(opacity=0.2).encode(x=x, y="low:Q", y2="high:Q"),
+                       alt.Chart(fc).mark_line(strokeDash=[5, 4]).encode(x=x, y=y),
+                       alt.Chart(fc.tail(1)).mark_point(filled=True, size=60).encode(
+                           x=x, y=y, tooltip=[alt.Tooltip("date:T", format="%b %Y"), "price:Q", "low:Q", "high:Q"])]
             method = {"no_change": " Shown as no change: the model did worse than that over the last "
                                     f"{FORECAST.holdout_months} months."}.get(row.get("method"), "")
             st.caption(f"{FORECAST.horizon_months}-month forecast made {row['as_of']}: "
                        f"{row['current_value']:,.2f} → {row['forecast_value']:,.2f} by {row['horizon_month']}.{method}")
-        st.line_chart(chart)
+        st.altair_chart(alt.layer(*layers), width="stretch")
+        st.caption(f"Solid: monthly price, last 5 years. Dashed: the {FORECAST.horizon_months}-month forecast. "
+                   f"Shaded: the typical {FORECAST.horizon_months}-month move for this series over those years "
+                   f"(±{np.expm1(move):.0%}), so a forecast smaller than the band is close to \"no change\".")
 
         st.markdown("**How past forecasts did**")
         report = read("monitoring", f"{FORECAST.name}.parquet")
