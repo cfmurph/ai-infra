@@ -133,11 +133,12 @@ def scaled(p: dict, price: float = 1.0, capex: float = 1.0, discount_rate: float
 
 
 def simulate(p: dict, forecasts: dict[str, pd.DataFrame], runs: int, seed, price_sd: float, capex_sd: float) -> list[float]:
-    """NPVs of `runs` draws where the selling price and capex are each scaled by a lognormal factor with median 1."""
+    """NPVs of `runs` draws where the selling price, capex and fuel price are each scaled by a lognormal factor
+    with median 1. A project's own `price_sd` (0 for a fixed contract price) replaces price_sd for its selling price."""
     rng = np.random.default_rng(seed)
     npvs = []
-    for price, capex in zip(np.exp(rng.normal(0, price_sd, runs)), np.exp(rng.normal(0, capex_sd, runs))):
-        q = scaled(p, price=price, capex=capex)
+    for price, capex, fuel in np.exp(rng.normal(0, [p.get("price_sd", price_sd), capex_sd, price_sd], (runs, 3))):
+        q = scaled(p, price=price, capex=capex, fuel=fuel)
         npvs.append(npv(q["discount_rate"], cash_flows(q, forecasts)[0]["fcf"]))
     return npvs
 

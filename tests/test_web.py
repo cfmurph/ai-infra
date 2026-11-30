@@ -56,6 +56,15 @@ def test_shows_valuations_prices_and_reacts_to_sliders(app, cfg, prices):
     assert not any("forecast made" in c.value for c in app.caption)
 
 
+def test_series_without_prices_explains_instead_of_showing_nan(app, cfg, prices):
+    storage.write(prices[prices["region"] != "URANIUM"], "raw", "fred_commodities", "latest.parquet")
+    app.run()
+    app.selectbox[1].set_value("URANIUM").run()
+    assert not app.exception
+    assert any("Not enough prices" in i.value for i in app.info)
+    assert not any("nan" in c.value for c in app.caption)
+
+
 @pytest.mark.parametrize("name", ["copper_mine", "helium_plant"])  # price from a forecast / a fixed price
 def test_selling_price_slider_moves_npv(app, name):
     app.run()

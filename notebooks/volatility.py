@@ -65,7 +65,7 @@ def _(np, pd, prices, project, years):
 @app.cell
 def _(mo, price_sd, table):
     mo.vstack([
-        mo.md(f"**Current `price_sd` in projects.yaml: {price_sd:.2f}** (the same for every project)"),
+        mo.md(f"**Current `price_sd` in projects.yaml: {price_sd:.2f}** (a project can override it; the gas plant's fixed PPA uses 0)"),
         mo.ui.table(table.round(3).reset_index(), selection=None),
     ])
     return
