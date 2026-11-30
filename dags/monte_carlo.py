@@ -35,10 +35,10 @@ def monte_carlo():
         get_current_context()["label"] = f"{name} / batch {batch}"
         return pipeline.simulate_batch(CFG, name, batch)
 
-    @task
+    @task(trigger_rule="all_done")  # one failed project must not block saving the others (it still alerts)
     def save(batches: list[dict]) -> int:
         from infra import pipeline
-        return len(pipeline.save_monte_carlo(list(batches)))
+        return len(pipeline.save_monte_carlo([r for r in batches if r]))
 
     save(simulate.expand(name=list_projects(), batch=list_batches()))
 
