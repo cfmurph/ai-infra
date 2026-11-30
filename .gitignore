@@ -11,3 +11,4 @@ envs/*.env
 !envs/*.env.example
 .coverage
 coverage.json
+__marimo__/
