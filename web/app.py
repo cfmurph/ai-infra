@@ -101,7 +101,7 @@ with detail:
     ranges, _ = latest("monte_carlo")
     if ranges is not None and name in set(ranges["project"]):
         r = ranges[ranges["project"] == name].iloc[0]
-        st.markdown(f"**NPV range from {int(r['runs']):,} random price and capex draws:** P10 {money(r['p10'])}, "
+        st.markdown(f"**NPV range from {int(r['runs']):,} random price, fuel and capex draws:** P10 {money(r['p10'])}, "
                     f"P50 {money(r['p50'])}, P90 {money(r['p90'])}; chance of losing money {r['loss_chance']:.0%}.")
 
 with prices:
@@ -133,9 +133,13 @@ with prices:
             st.caption(f"{FORECAST.horizon_months}-month forecast made {row['as_of']}: "
                        f"{row['current_value']:,.2f} → {row['forecast_value']:,.2f} by {row['horizon_month']}.{method}")
         st.altair_chart(alt.layer(*layers), width="stretch")
-        st.caption(f"Solid: monthly price, last 5 years. Dashed: the {FORECAST.horizon_months}-month forecast. "
-                   f"Shaded: the typical {FORECAST.horizon_months}-month move for this series over those years "
-                   f"(±{np.expm1(move):.0%}), so a forecast smaller than the band is close to \"no change\".")
+        if np.isnan(move):  # fewer than horizon_months + 1 prices in the window
+            st.info(f"Not enough prices for this series in the last 5 years to show its typical "
+                    f"{FORECAST.horizon_months}-month move.")
+        else:
+            st.caption(f"Solid: monthly price, last 5 years. Dashed: the {FORECAST.horizon_months}-month forecast. "
+                       f"Shaded: the typical {FORECAST.horizon_months}-month move for this series over those years "
+                       f"(±{np.expm1(move):.0%}), so a forecast smaller than the band is close to \"no change\".")
 
         st.markdown("**How past forecasts did**")
         report = read("monitoring", f"{FORECAST.name}.parquet")
