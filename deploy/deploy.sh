@@ -6,6 +6,10 @@ cd "$(dirname "$0")"
 
 echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
 compose() { docker compose -f docker-compose.yaml -f docker-compose.prod.yaml --env-file envs/prod.env "$@"; }
+# The base compose file falls back to well-known dev passwords when these are empty; refuse that in prod.
+for v in AIRFLOW_DB_PASSWORD AIRFLOW_ADMIN_PASSWORD AIRFLOW_JWT_SECRET; do
+  grep -q "^$v=." envs/prod.env || { echo "$v is missing or empty in envs/prod.env" >&2; exit 1; }
+done
 compose pull
 compose up -d --remove-orphans
 docker logout ghcr.io
