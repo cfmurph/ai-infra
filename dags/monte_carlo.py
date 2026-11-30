@@ -1,4 +1,4 @@
-"""NPV ranges (P10/P50/P90) per project from random price and capex draws, whenever forecasts update.
+"""NPV ranges (P10/P50/P90) per project from random price, fuel and capex draws, whenever forecasts update.
 
 Dynamic task mapping over (project, batch): the runs in projects.yaml `monte_carlo:` are split into batches that run
 in parallel; `save` combines them.

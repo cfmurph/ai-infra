@@ -135,6 +135,13 @@ def test_simulate_is_reproducible_and_centred_on_the_base_case():
     assert flat == pytest.approx([project.value("copper_mine", p, {})[0]["npv"]] * 3)
 
 
+def test_simulate_moves_fuel_and_keeps_a_fixed_contract_price():
+    gas = project.load()["alberta_gas_plant"]  # fixed PPA price (price_sd: 0) and a fuel price
+    spread = lambda q: np.ptp(project.simulate(q, {}, runs=50, seed=0, price_sd=0.25, capex_sd=0))
+    assert spread(gas) > 0  # fuel draws move the NPV
+    assert spread({**gas, "fuel": {**gas["fuel"], "per_unit": 0}}) == pytest.approx(0, abs=1)  # and nothing else did
+
+
 def test_scenarios_rank_low_base_high(cfg):
     rows = [pipeline.scenario_value(cfg, "copper_mine", s) for s in project.settings("scenarios")]
     npv = {r["scenario"]: r["npv"] for r in rows}
