@@ -116,7 +116,7 @@ with prices:
         # Typical size of a horizon-length move over these 5 years: shown as a band so a small forecast reads as small.
         move = float(np.log(h["price"]).diff(FORECAST.horizon_months).abs().mean())
         y = alt.Y("price:Q", title=CFG.regions[region], scale=alt.Scale(zero=False))
-        x = alt.X("date:T", title=None)
+        x = alt.X("date:T", title=None, axis=alt.Axis(format="%Y", tickCount="year"))  # default ticks add stray "July" labels
         layers = [alt.Chart(h).mark_line().encode(x=x, y=y, tooltip=[alt.Tooltip("date:T", format="%b %Y"), "price:Q"])]
         if published is not None and region in set(published["region"]):
             row = published[published["region"] == region].iloc[0]
