@@ -55,8 +55,8 @@ def test_every_task_runs_its_pipeline_step(bag, monkeypatch):
              "save_backtest", "prune_snapshots", "monthly_report"]
     for step in steps:
         monkeypatch.setattr(pipeline, step, lambda *args, _step=step, **kwargs: calls.append(_step) or [])
-    context = {}
-    monkeypatch.setattr("airflow.sdk.get_current_context", lambda: context)
+    contexts = []  # one per call, so the check below doesn't depend on the order DAGs load in
+    monkeypatch.setattr("airflow.sdk.get_current_context", lambda: contexts.append({}) or contexts[-1])
     args = {("value_projects", "value"): {"name": "copper_mine"}, ("value_projects", "save"): {"results": []},
             ("scenarios", "value"): {"name": "copper_mine", "scenario": "low"}, ("scenarios", "save"): {"rows": []},
             ("monte_carlo", "simulate"): {"name": "copper_mine", "batch": 1}, ("monte_carlo", "save"): {"batches": []},
@@ -68,7 +68,8 @@ def test_every_task_runs_its_pipeline_step(bag, monkeypatch):
             if task.task_type == "_BashDecoratedOperator":
                 assert "KEEP_" not in result  # the retention constants were filled in
     assert sorted(set(calls)) == sorted(steps)
-    assert context["label"] == "damped_momentum from 2026-07"  # mapped tasks set their UI label
+    labels = {v for c in contexts for v in c.values()}  # mapped tasks set their UI label
+    assert labels == {"copper_mine", "copper_mine / low", "copper_mine / batch 1", "damped_momentum from 2026-07"}
 
 
 def test_every_task_alerts_on_failure(bag):
