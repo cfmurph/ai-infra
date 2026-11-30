@@ -45,7 +45,7 @@ class ForecastModel:
 
     def _input(self, df: pd.DataFrame) -> pd.DataFrame:
         X = df.reindex(columns=self.features)
-        return X.assign(region=pd.Categorical(df["region"], categories=self.regions))
+        return X.assign(region=pd.Categorical(df["region"].where(df["region"].isin(self.regions)), categories=self.regions))
 
     def fit(self, df: pd.DataFrame) -> "ForecastModel":
         self.estimator.fit(self._input(df), df["target"])
